@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>IGR larval tracker</title>
+<style>
+/* Layout: one stage on the left, one working tab on the right; results fill the width below. */
+:root{--bg:#f6f7f8;--surface:#fff;--surface2:#f0f2f3;--fg:#1b2428;--muted:#66767d;--line:#dde3e6;--accent:#0e7c86;--accent-fg:#fff;--accent-soft:#dff0f2;--warn:#b57600;--crit:#bb3a2c;--good:#2a8a57;--ctrl:#8c9ba2;--stage:#0f1a1e;
+--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1719;--surface:#162226;--surface2:#121d20;--fg:#e1ecef;--muted:#8fa5ad;--line:#27393f;--accent:#3dbac8;--accent-fg:#052229;--accent-soft:#17393f;--warn:#e0a63a;--crit:#e5766a;--good:#5cc78d;--ctrl:#8aa0a8;--stage:#070d10;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1719;--surface:#162226;--surface2:#121d20;--fg:#e1ecef;--muted:#8fa5ad;--line:#27393f;--accent:#3dbac8;--accent-fg:#052229;--accent-soft:#17393f;--warn:#e0a63a;--crit:#e5766a;--good:#5cc78d;--ctrl:#8aa0a8;--stage:#070d10;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.45;padding-block:12px 48px;padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
+.app{max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-width:0}
+header{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}
+h1{font-size:19px;margin:0;font-weight:650;letter-spacing:-.01em}
+h2{font-size:15px;margin:0 0 10px;font-weight:650}
+h3{font-size:12px;margin:14px 0 6px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+p{margin:0}.small{font-size:12.5px;color:var(--muted)}.mono{font-family:var(--mono)}
+.tabs{display:flex;gap:2px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:3px}
+.tabs button{border:0;background:transparent;padding:7px 14px;border-radius:7px;min-height:34px;color:var(--muted);font-weight:500}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 14px;min-height:38px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:550}
+button.ghost{border-color:transparent;background:transparent;color:var(--muted);padding:4px 8px;min-height:30px}
+button.on{background:var(--accent-soft);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+input[type=text],input[type=number],select{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-height:38px;width:100%;min-width:0}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.work{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+.work>*,.cg>*,.app>*{min-width:0}
+.stagebox{background:var(--stage);border-radius:10px;overflow:hidden;position:relative}
+#stage{display:block;width:100%;height:auto}
+#stage.touchy{touch-action:none}
+.hint{position:absolute;left:10px;bottom:8px;right:10px;font-size:12px;color:#d4e2e6;font-family:var(--mono);pointer-events:none;text-shadow:0 1px 2px #000}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.panel{min-width:0}
+.pane{display:flex;flex-direction:column;gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted);min-width:0}
+.sl{display:grid;grid-template-columns:80px minmax(0,1fr) 48px;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)}
+.sl output{font-family:var(--mono);text-align:right;color:var(--fg)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:500;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+td select,td input{min-height:32px;padding:3px 6px;font-size:13px;min-width:96px}
+.scroll{overflow:auto;max-width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--surface2);display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.chip.on{background:var(--accent-soft);border-color:var(--accent)}
+.bar{height:8px;background:var(--surface2);border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.bar>div{height:100%;width:0;background:var(--accent);transition:width .15s}
+details{border-top:1px solid var(--line);padding-top:10px}summary{cursor:pointer;font-weight:550}
+details>*:not(summary){margin-top:10px}
+.cg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:900px){.cg{grid-template-columns:minmax(0,1fr)}}
+canvas.chart{width:100%;height:280px;display:block}
+.flag{border-left:3px solid var(--warn);padding:4px 10px;background:var(--surface2);font-size:13px;margin-top:6px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:4px}.legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.outgrid{display:grid;gap:4px;min-width:max-content}
+.outgrid input{width:48px;min-height:28px;padding:2px 4px;text-align:center;font-family:var(--mono)}
+.stat{font-size:15px;font-weight:550}
+.wmap{display:grid;gap:3px}
+.wmap button{min-height:0;padding:0;aspect-ratio:1;border-radius:50%;font-size:9px;line-height:1;border-width:2px;font-family:var(--mono);overflow:hidden;display:flex;align-items:center;justify-content:center}
+.wmap button.sel{outline:3px solid var(--fg);outline-offset:1px}
+.edgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:520px){.edgrid{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+ <h1>IGR larval tracker</h1>
+ <nav class="tabs" role="tablist" aria-label="Sections">
+  <button role="tab" data-tab="cam" aria-selected="true">Camera</button>
+  <button role="tab" data-tab="wells" aria-selected="false">Wells</button>
+  <button role="tab" data-tab="mon" aria-selected="false">Monitor</button>
+  <button role="tab" data-tab="res" aria-selected="false">Results</button>
+ </nav>
+</header>
+<main class="work">
+ <section>
+  <div class="stagebox"><canvas id="stage" width="960" height="720" tabindex="0" aria-label="Plate view"></canvas><div class="hint" id="hint"></div></div>
+  <div class="card" id="viewbar" hidden style="margin-top:10px"><div class="row"><button id="play">Play</button><input id="tslider" type="range" min="0" max="0" value="0" style="flex:1;min-width:140px" aria-label="Reading"><span class="mono" id="tlabel"></span></div></div>
+  <div class="card" id="inspect" hidden style="margin-top:10px"><h3 style="margin-top:0">Well inspector</h3><div id="inspTxt" class="small"></div><canvas id="inspChart" class="chart" style="height:150px"></canvas></div>
+ </section>
+ <aside class="panel">
+  <!-- CAMERA -->
+  <div class="pane card" id="p-cam">
+   <div class="row"><button class="primary" id="btnLive">Live camera</button><input id="fileIn" type="file" accept="video/*" multiple hidden><button id="btnFiles">Upload video</button><input id="capIn" type="file" accept="video/*" capture="environment" hidden><button id="btnCap">Record with camera app</button><button id="btnDemo">Demo plate</button></div>
+   <p class="small" id="camMsg"></p>
+   <div id="camTools" hidden class="pane" style="gap:10px">
+    <p class="small" id="camCaps"></p>
+    <div class="row"><button id="btnFlash">Flash on</button><button id="btnFocus">Focus on plate</button></div>
+    <div><div class="row" style="justify-content:space-between"><span class="small">Focus</span><span class="small" id="focusTxt"></span></div><div class="bar"><div id="focusBar"></div></div></div>
+   </div>
+   <div id="cropBox" hidden>
+    <h3 style="margin-top:0">Crop to plate</h3>
+    <div class="row" id="cropIdle"><button id="btnCrop">Crop</button><button id="btnCropReset" class="ghost">Reset crop</button></div>
+    <div class="row" id="cropOn" hidden><button class="primary" id="btnCropApply">Apply crop</button><button id="btnCropCancel">Cancel</button></div>
+    <p class="small" style="margin-top:6px">Drag the corners or the box on the image so the plate fills the frame.</p>
+   </div>
+   <div id="clipBox" hidden><h3 style="margin-top:0">Videos</h3><div class="scroll"><table id="clipTbl"><thead><tr><th>Clip</th><th>Hour</th><th class="n">Length</th><th></th></tr></thead><tbody></tbody></table></div><p class="small" style="margin-top:6px">Enter the hour after exposure at which each clip was filmed.</p></div>
+   <details><summary>Plate</summary>
+    <div class="grid2"><label class="f">Format<select id="fmt"><option value="96">96 well</option><option value="48">48 well</option><option value="24">24 well</option><option value="12">12 well</option><option value="6">6 well</option></select></label>
+    <label class="f">Well diameter (mm)<input id="wmm" type="number" step="0.1" min="1"></label></div>
+   </details>
+   <details><summary>Live camera on a phone</summary>
+    <p class="small">Browsers only allow camera access on secure pages. Open this file from an https address (for example a free GitHub Pages or Netlify site), or open it on a computer with a webcam. On Android Chrome the flash and focus controls work. iPhone Safari allows the camera but not flash or manual focus.</p>
+   </details>
+   <div class="row"><button class="primary" id="nextWells" disabled>Next: wells</button></div>
+  </div>
+  <!-- WELLS -->
+  <div class="pane card" id="p-wells" hidden>
+   <h2 style="margin:0">Well selection</h2>
+   <p class="small">Tap a well on the image or in the map, then choose its species, compound and concentration.</p>
+   <div class="wmap" id="wmap"></div>
+   <div class="legend" id="wlegend"></div>
+   <div id="wed" class="pane" style="gap:10px">
+    <div class="row" style="justify-content:space-between"><strong id="edTitle">Well A1</strong><span class="row"><button class="ghost" id="edPrev" aria-label="Previous well">‹ Prev</button><button class="ghost" id="edNext" aria-label="Next well">Next ›</button></span></div>
+    <div class="edgrid">
+     <label class="f">Species<select id="ed_sp"></select></label>
+     <label class="f">Compound<select id="ed_cmp"></select></label>
+     <label class="f">Concentration (ppm)<select id="ed_conc"></select></label>
+    </div>
+    <label class="f">Apply changes to<select id="ed_apply"><option value="one">This well only</option><option value="row">Whole row</option><option value="col">Whole column</option><option value="all">Whole plate</option></select></label>
+   </div>
+   <details><summary>Edit species, compounds and concentrations</summary>
+    <label class="f">Species (comma separated)<input id="lst_sp" type="text"></label>
+    <label class="f">Compounds (comma separated)<input id="lst_cmp" type="text" placeholder="e.g. NB-vi, Pyriproxyfen"></label>
+    <label class="f">Concentrations in ppm (comma separated)<input id="lst_conc" type="text"></label>
+    <div class="row"><button id="btnLists">Update lists</button></div>
+   </details>
+   <details id="listView"><summary>All wells as a list</summary><div class="scroll" style="max-height:380px"><table id="wlist"></table></div></details>
+   <details><summary>Align the grid</summary>
+    <p class="small">Drag the plate on the image to move the grid. Use the sliders to match spacing and size.</p>
+    <div id="sliders" class="pane" style="gap:6px"></div>
+   </details>
+   <div class="chips" id="groups"></div>
+   <div class="row"><button class="primary" id="nextMon">Next: monitor</button><button class="ghost" id="btnClear">Clear all labels</button></div>
+  </div>
+  <!-- MONITOR -->
+  <div class="pane card" id="p-mon" hidden>
+   <div id="monLive" hidden class="pane">
+    <h2 style="margin:0">Timed recordings</h2>
+    <div class="grid2">
+     <label class="f">Clip length (s)<input id="m_len" type="number" value="120" min="10"></label>
+     <label class="f">Interval (minutes)<input id="m_int" type="number" value="30" min="1"></label>
+    </div>
+    <div class="chips" id="intChips"></div>
+    <div class="grid2">
+     <label class="f">Number of recordings (0 = until stopped)<input id="m_n" type="number" value="0" min="0"></label>
+     <label class="f">Flash during recording<select id="m_flash"><option value="1">On</option><option value="0">Off</option></select></label>
+    </div>
+    <label class="f">Save each clip<select id="m_save"><option value="dl">Download to device</option><option value="keep">Keep last only</option><option value="no">Do not record</option></select></label>
+    <div class="row"><button class="primary" id="btnStartMon">Start monitoring</button><button id="btnNow">Record now</button><button id="btnStopMon" disabled>Stop</button></div>
+    <div class="row"><button id="btnMark" disabled>Mark compound added</button><button id="btnLastClip" hidden>Download last clip</button></div>
+    <div><div class="stat" id="monStat">Ready.</div><p class="small" id="monSub">Each reading turns on the flash, focuses on the plate, records the clip and samples it several times to track larvae. Keep the screen on and the phone on a stand and charger.</p></div>
+   </div>
+   <div id="monClips" hidden class="pane">
+    <h2 style="margin:0">Analyse clips</h2>
+    <p class="small">Samples each clip several times, tracks larvae and checks for movement.</p>
+    <div class="row"><button class="primary" id="btnRun">Analyse</button><button id="btnStop" disabled>Stop</button></div>
+    <div class="bar"><div id="prog"></div></div><p class="small" id="progTxt"></p>
+   </div>
+   <div id="monNone"><p class="small">Start the camera, upload a video or open the demo plate first.</p></div>
+   <details><summary>Detection settings</summary>
+    <div class="grid2">
+     <label class="f">Samples per clip<input id="m_k" type="number" value="6" min="1" max="20"></label>
+     <label class="f">Frames per second<input id="s_fps" type="number" value="10" min="2" max="30"></label>
+     <label class="f">Sample length (s)<input id="s_len" type="number" value="2" min="0.5" step="0.5"></label>
+     <label class="f">Analysis width (px)<select id="s_w"><option>640</option><option selected>960</option><option>1280</option><option>1600</option></select></label>
+     <label class="f">Normalise to<select id="s_norm"><option value="control">Control wells at same time</option><option value="own">Own baseline</option></select></label>
+     <label class="f">Blank noise<select id="s_sub"><option value="1">Subtract blank wells</option><option value="0">Do not subtract</option></select></label>
+     <label class="f">Cutoff method<select id="s_thm"><option value="robust">Robust: median + k MAD</option><option value="paper">Paper: mean + k SD</option></select></label>
+     <label class="f">Variance cutoff (k)<input id="s_sig" type="number" value="3" step="0.5"></label>
+     <label class="f">Larva contrast (grey levels)<input id="s_con" type="number" value="25"></label>
+     <label class="f">Min larva area (px)<input id="s_min" type="number" value="8"></label>
+     <label class="f">Rest below (mm/s)<input id="s_rest" type="number" value="0.6" step="0.1"></label>
+     <label class="f">Burst above (mm/s)<input id="s_burst" type="number" value="10" step="0.5"></label>
+     <label class="f">Pupa-like if aspect below<input id="s_asp" type="number" value="2" step="0.1"></label>
+     <label class="f">Counts as moving if it travels (mm)<input id="s_move" type="number" value="0.6" step="0.1"></label>
+    </div>
+    <p class="small">A larva that does not travel the set distance in any sample of a clip is counted as not moving. Mortality is the share of seeded larvae with no movement. Enter the seeded number under Results for exact values.</p>
+   </details>
+  </div>
+  <!-- RESULTS -->
+  <div class="pane card" id="p-res" hidden>
+   <h2 style="margin:0">Results view</h2>
+   <div class="grid2"><label class="f">Plate colour shows<select id="heatM"></select></label><label class="f">Tracks<select id="trk"><option value="1">Show tracks</option><option value="0">Hide tracks</option></select></label></div>
+   <div class="legend" id="heatLeg"></div>
+   <div class="row"><button id="exWell">Well data CSV</button><button id="exEnd">Endpoints CSV</button><button id="exCopy">Copy well CSV</button></div>
+   <p class="small" id="exMsg"></p><textarea id="exArea" hidden rows="5" style="width:100%"></textarea>
+   <p class="small" id="noRes">No results yet. Run a monitoring session or analyse clips.</p>
+  </div>
+ </aside>
+</main>
+<section id="results" hidden style="display:flex;flex-direction:column;gap:14px;width:100%;min-width:0">
+ <div class="card"><h2>Endpoints</h2><p class="small" id="endNote"></p><div class="scroll"><table id="endTbl"></table></div><div id="flags"></div></div>
+ <div class="cg">
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Time course</h2><div class="row"><select id="tcCmp" style="width:auto"></select><select id="tcMet" style="width:auto"></select></div></div><canvas id="chTime" class="chart"></canvas><div class="legend" id="lgTime"></div></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Dose response</h2><select id="drEnd" style="width:auto"></select></div><canvas id="chDose" class="chart"></canvas><div class="legend" id="lgDose"></div></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Behaviour at selected time</h2><select id="bhCmp" style="width:auto"></select></div><canvas id="chBeh" class="chart"></canvas><div class="legend"><span><i style="background:var(--ctrl)"></i>Resting</span><span><i style="background:var(--accent)"></i>Swimming</span><span><i style="background:var(--warn)"></i>Burst</span></div></div>
+  <div class="card"><h2>Groups at selected time</h2><div class="scroll"><table id="grpTbl"></table></div></div>
+ </div>
+ <div class="card"><h2>Emergence counts for IE50 and IE90</h2>
+  <p class="small">Enter adults that emerged per well at the end of the assay. The seeded number is also used for mortality.</p>
+  <div class="row" style="margin:8px 0"><label class="f" style="width:220px">Larvae seeded per well<input id="seeded" type="number" min="1" placeholder="auto"></label></div>
+  <div class="scroll"><div id="outGrid" class="outgrid"></div></div></div>
+</section>
+</div>
+
+<script>
+// ---------- core: pure functions (no DOM) ----------
+// <core>
+function medianHist(a){const h=new Uint32Array(256);for(let i=0;i<a.length;i++)h[a[i]]++;let c=0;const half=a.length/2;for(let v=0;v<256;v++){c+=h[v];if(c>=half)return v}return 255}
+function findBlobs(g,m,contrast,minArea,maxArea){
+  // g: gray values for mask pixels, m: {n,lx,ly,bw,x0,y0}; returns [{x,y,a,asp}]
+  const n=m.n,med=medianHist(g),d=new Uint8Array(n);
+  for(let i=0;i<n;i++)d[i]=Math.abs(g[i]-med);
+  const sig=1.4826*medianHist(d),thr=med-Math.max(contrast,3*sig);
+  const bw=m.bw,box=new Uint8Array(bw*bw);let any=0;
+  for(let i=0;i<n;i++)if(g[i]<thr){box[m.ly[i]*bw+m.lx[i]]=1;any=1}
+  const out=[];if(!any)return out;
+  const st=new Int32Array(bw*bw);
+  for(let s=0;s<box.length;s++){
+    if(box[s]!==1)continue;
+    let sp=0,a=0,sx=0,sy=0,sxx=0,syy=0,sxy=0;st[sp++]=s;box[s]=2;
+    while(sp){const p=st[--sp],x=p%bw,y=(p-x)/bw;a++;sx+=x;sy+=y;sxx+=x*x;syy+=y*y;sxy+=x*y;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=bw||ny>=bw)continue;const q=ny*bw+nx;if(box[q]===1){box[q]=2;st[sp++]=q}}}
+    if(a<minArea||a>maxArea)continue;
+    const mx=sx/a,my=sy/a,cxx=sxx/a-mx*mx,cyy=syy/a-my*my,cxy=sxy/a-mx*my;
+    const tr=cxx+cyy,det=cxx*cyy-cxy*cxy,disc=Math.sqrt(Math.max(0,tr*tr/4-det));
+    const l1=tr/2+disc,l2=Math.max(tr/2-disc,1/12);
+    out.push({x:m.x0+mx,y:m.y0+my,a,asp:Math.sqrt(Math.max(l1,1/12)/l2)});
+  }
+  return out;
+}
+function trackWell(frames,dt,pxmm,maxStep){
+  const tracks=[],speeds=[];let active=[];
+  for(let k=0;k<frames.length;k++){
+    const blobs=frames[k],next=[],bUsed=new Set(),tUsed=new Set();
+    if(k>0&&active.length&&blobs.length){
+      const pr=[];
+      for(let ti=0;ti<active.length;ti++)for(let bi=0;bi<blobs.length;bi++){const d=Math.hypot(blobs[bi].x-active[ti].last.x,blobs[bi].y-active[ti].last.y);if(d<=maxStep)pr.push([d,ti,bi])}
+      pr.sort((a,b)=>a[0]-b[0]);
+      for(const [d,ti,bi] of pr){if(tUsed.has(ti)||bUsed.has(bi))continue;tUsed.add(ti);bUsed.add(bi);const t=active[ti];t.pts.push(blobs[bi].x,blobs[bi].y);t.last=blobs[bi];speeds.push(d/dt/pxmm);next.push(t)}
+    }
+    blobs.forEach((b,bi)=>{if(!bUsed.has(bi)){const t={pts:[b.x,b.y],last:b};tracks.push(t);next.push(t)}});
+    active=next;
+  }
+  return {tracks,speeds};
+}
+function median(a){const v=a.filter(x=>x!=null&&isFinite(x)).sort((x,y)=>x-y);if(!v.length)return NaN;const h=v.length>>1;return v.length%2?v[h]:(v[h-1]+v[h])/2}
+function mean(a){const v=a.filter(x=>x!=null&&isFinite(x));return v.length?v.reduce((s,x)=>s+x,0)/v.length:NaN}
+function sd(a){const v=a.filter(x=>x!=null&&isFinite(x));if(v.length<2)return NaN;const m=mean(v);return Math.sqrt(v.reduce((s,x)=>s+(x-m)*(x-m),0)/(v.length-1))}
+function nelderMead(f,x0,step,iter){
+  const n=x0.length;let S=[x0.slice()];
+  for(let i=0;i<n;i++){const x=x0.slice();x[i]+=step[i];S.push(x)}
+  let F=S.map(f);
+  for(let it=0;it<iter;it++){
+    const idx=[...F.keys()].sort((a,b)=>F[a]-F[b]);S=idx.map(i=>S[i]);F=idx.map(i=>F[i]);
+    if(Math.abs(F[n]-F[0])<1e-10)break;
+    const c=new Array(n).fill(0);for(let i=0;i<n;i++)for(let j=0;j<n;j++)c[j]+=S[i][j]/n;
+    const xr=c.map((v,j)=>v+(v-S[n][j])),fr=f(xr);
+    if(fr<F[0]){const xe=c.map((v,j)=>v+2*(v-S[n][j])),fe=f(xe);if(fe<fr){S[n]=xe;F[n]=fe}else{S[n]=xr;F[n]=fr}}
+    else if(fr<F[n-1]){S[n]=xr;F[n]=fr}
+    else{const xc=c.map((v,j)=>v+0.5*(S[n][j]-v)),fc=f(xc);
+      if(fc<F[n]){S[n]=xc;F[n]=fc}else{for(let i=1;i<=n;i++){S[i]=S[i].map((v,j)=>S[0][j]+0.5*(v-S[0][j]));F[i]=f(S[i])}}}
+  }
+  let bi=0;for(let i=1;i<=n;i++)if(F[i]<F[bi])bi=i;return {x:S[bi],f:F[bi]};
+}
+const LH_MIN=Math.log(0.3),LH_MAX=Math.log(8);
+function hill(c,lic,lh){return 1/(1+Math.pow(10,Math.exp(clampN(lh,LH_MIN,LH_MAX))*(lic-Math.log10(c))))}
+function clampN(v,a,b){return Math.min(b,Math.max(a,v))}
+function fitHill(xs,ys){
+  const sse=p=>{let s=0;for(let i=0;i<xs.length;i++){const e=ys[i]-hill(xs[i],p[0],p[1]);s+=e*e}return s};
+  const lx=xs.map(Math.log10),lo=Math.min(...lx)-1,hi=Math.max(...lx)+1;let best=null;
+  for(let a=lo;a<=hi;a+=0.25)for(const h of [0.7,1,1.5,2.5,4]){const p=[a,Math.log(h)],s=sse(p);if(!best||s<best.s)best={p,s}}
+  const r=nelderMead(sse,best.p,[0.3,0.3],150);
+  return {lic:r.x[0],h:Math.exp(clampN(r.x[1],LH_MIN,LH_MAX)),sse:r.f,lh:r.x[1]};
+}
+function icx(fit,frac){return Math.pow(10,fit.lic)*Math.pow(frac/(1-frac),1/fit.h)}
+function fitEndpoint(xs,ys,boot){
+  if(xs.length<4||new Set(xs).size<3)return null;
+  const f=fitHill(xs,ys),mean_=ys.reduce((a,b)=>a+b,0)/ys.length;
+  const sst=ys.reduce((s,y)=>s+(y-mean_)*(y-mean_),0),r2=sst>0?1-f.sse/sst:NaN;
+  const lo=Math.min(...xs),hi=Math.max(...xs);
+  const c50=icx(f,0.5),c90=icx(f,0.9);
+  const flag=v=>v<lo/10?'below':v>hi*10?'above':'';
+  const res={fit:f,c50,c90,f50:flag(c50),f90:flag(c90),r2,n:xs.length,lo,hi,ci50:null,ci90:null};
+  if(boot){
+    const a=[],b=[];let seed=12345;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+    for(let i=0;i<boot;i++){const X=[],Y=[];for(let j=0;j<xs.length;j++){const k=Math.floor(rnd()*xs.length);X.push(xs[k]);Y.push(ys[k])}
+      if(new Set(X).size<3)continue;const g=fitHill(X,Y);const v5=icx(g,0.5),v9=icx(g,0.9);if(isFinite(v5))a.push(v5);if(isFinite(v9))b.push(v9)}
+    const q=(arr,p)=>{arr.sort((x,y)=>x-y);return arr[Math.min(arr.length-1,Math.floor(p*arr.length))]};
+    if(a.length>=boot*0.6){res.ci50=[q(a,0.025),q(a,0.975)];res.ci90=[q(b,0.025),q(b,0.975)]}
+  }
+  return res;
+}
+function timeBelow(ts,vs,level){
+  for(let i=0;i<vs.length;i++){if(vs[i]!=null&&isFinite(vs[i])&&vs[i]<=level){if(i===0)return ts[0];const a=vs[i-1],b=vs[i];if(a==null||!isFinite(a)||a===b)return ts[i];return ts[i-1]+(ts[i]-ts[i-1])*(a-level)/(a-b)}}
+  return null;
+}
+function fitDecay(ts,vs){
+  const n=ts.length;if(n<5)return null;
+  const mn=Math.min(...vs),tmax=Math.max(...ts)||1;
+  const sse=p=>{const A=clampN(p[0],0,1.5),B=p[1],k=Math.exp(clampN(p[2],-8,3));let s=0;for(let i=0;i<n;i++){const e=vs[i]-(A+B*Math.exp(-k*ts[i]));s+=e*e}return s};
+  let best=null;
+  for(const kk of [0.3,1,2,4,8,16]){const p=[mn,Math.max(0,vs[0]-mn),Math.log(kk/tmax)],s=sse(p);if(!best||s<best.s)best={p,s}}
+  const r=nelderMead(sse,best.p,[0.1,0.2,0.5],300);
+  const A=clampN(r.x[0],0,1.5),B=r.x[1],k=Math.exp(clampN(r.x[2],-8,3));
+  return {A,B,k,half:B>0.1?Math.LN2/k:null,sse:r.f};
+}
+// </core>
+
+
+
+// ---------- app helpers and state ----------
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),tick=()=>sleep(0);
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const clamp=clampN;
+function el(tag,attrs,...kids){const e=document.createElement(tag);for(const k in(attrs||{})){if(k==='class')e.className=attrs[k];else if(k==='text')e.textContent=attrs[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),attrs[k]);else e.setAttribute(k,attrs[k])}for(const c of kids)if(c!=null)e.append(c.nodeType?c:document.createTextNode(c));return e}
+const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt=(v,d=2)=>v==null||!isFinite(v)?'-':Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(d);
+const fmtC=c=>c==null||!isFinite(c)?'-':c===0?'0':(c<0.001||c>=10000)?c.toExponential(1):String(+c.toPrecision(3));
+const FORMATS={'96':{rows:8,cols:12,mm:6.4,pmm:9},'48':{rows:6,cols:8,mm:11.1,pmm:13},'24':{rows:4,cols:6,mm:15.6,pmm:19.3},'12':{rows:3,cols:4,mm:22.1,pmm:26},'6':{rows:2,cols:3,mm:34.8,pmm:39.4}};
+const ROLES={treat:'Treatment',vehicle:'Vehicle control',untreated:'Untreated control',blank:'Blank',unused:'Unused'};
+const tv=h=>h*((S.R&&S.R.tscale)||1),tu=()=>(S.R&&S.R.tscale===60)?'min':'h',tlab=()=>(S.R&&S.R.live&&S.R.markTs!=null?(tu()==='min'?'Minutes since compound added':'Hours since compound added'):(tu()==='min'?'Minutes since start':'Hours since start'));
+const DEF_LISTS={species:['Aedes aegypti','Anopheles stephensi','Culex quinquefasciatus'],compounds:[],concs:[0.001,0.003,0.01,0.03,0.1,0.3,1,3,10]};
+const S={W:960,H:720,fmt:'96',wmm:6.4,grid:null,wells:[],sel:0,tab:'cam',src:null,clips:[],preview:false,R:null,viewT:0,inspect:-1,outcome:{},abort:false,heat:'nmi',dl:null,
+  lists:JSON.parse(JSON.stringify(DEF_LISTS)),crop:{x:0,y:0,w:1,h:1},cropMode:false,cropRect:null,follow:true,multiSp:false,sharp:0,sharpMax:0,torch:false,mon:null,liveRun:false};
+const frameCv=document.createElement('canvas'),fctx=frameCv.getContext('2d',{willReadFrequently:true});
+const cvs=$('#stage'),ctx=cvs.getContext('2d');
+function readSet(){const g=id=>+$('#'+id).value;return {fps:clamp(g('s_fps'),2,30),len:Math.max(0.5,g('s_len')),width:g('s_w'),norm:$('#s_norm').value,sub:$('#s_sub').value==='1',sig:g('s_sig'),thm:$('#s_thm').value,con:g('s_con'),min:g('s_min'),rest:g('s_rest'),burst:g('s_burst'),asp:g('s_asp'),move:g('s_move'),K:Math.max(1,Math.round(g('m_k')||6)),clipLen:Math.max(10,g('m_len')||120)}}
+const blankLabel=()=>({role:'unused',species:'',compound:'',conc:0,unit:'ppm'});
+function buildWells(){
+  const f=FORMATS[S.fmt],old=new Map(S.wells.map(w=>[w.id,w.label]));S.wells=[];
+  for(let r=0;r<f.rows;r++)for(let c=0;c<f.cols;c++){const id=String.fromCharCode(65+r)+(c+1);S.wells.push({id,r,c,label:old.get(id)||blankLabel()})}
+  S.sel=0;
+}
+function defaultGrid(){
+  const f=FORMATS[S.fmt],A=S.H/S.W,pitch=Math.min(0.92/f.cols,0.92*A/f.rows);
+  S.grid={x0:0.5-(f.cols-1)*pitch/2,y0:A/2-(f.rows-1)*pitch/2,pitch,rot:0,ratio:(f.mm/2)/f.pmm};
+}
+function wellGeom(w,W){
+  const g=S.grid,th=g.rot*Math.PI/180,c=w.c*g.pitch,r=w.r*g.pitch;
+  return {cx:(g.x0+c*Math.cos(th)-r*Math.sin(th))*W,cy:(g.y0+c*Math.sin(th)+r*Math.cos(th))*W,rad:g.ratio*g.pitch*W};
+}
+function refreshMeta(){
+  const sp=new Set(S.wells.filter(w=>w.label.role!=='unused'&&w.label.role!=='blank').map(w=>w.label.species||''));
+  S.multiSp=sp.size>1;
+}
+function cKey(l){return (l.compound||'Unnamed')+(S.multiSp?' · '+(l.species||'no species'):'')}
+// ---------- saved setup (best effort) ----------
+const STORE='igr-tracker-setup-v2';
+function saveSetup(){try{localStorage.setItem(STORE,JSON.stringify({lists:S.lists,fmt:S.fmt,wmm:S.wmm,labels:S.wells.filter(w=>w.label.role!=='unused').map(w=>[w.id,w.label]),
+  m:['m_len','m_int','m_n','m_k'].map(i=>[i,$('#'+i).value])}))}catch(e){}}
+function loadSetup(){try{const j=JSON.parse(localStorage.getItem(STORE)||'null');if(!j)return;
+  if(j.lists&&j.lists.species&&j.lists.compounds&&j.lists.concs)S.lists=j.lists;if(FORMATS[j.fmt]){S.fmt=j.fmt;S.wmm=j.wmm||FORMATS[j.fmt].mm}
+  buildWells();const by=new Map(S.wells.map(w=>[w.id,w]));(j.labels||[]).forEach(([id,l])=>{if(by.has(id))by.get(id).label=l});
+  (j.m||[]).forEach(([i,v])=>{const e=$('#'+i);if(e&&v)e.value=v})}catch(e){}}
+let _sv=0;const saveSoon=()=>{clearTimeout(_sv);_sv=setTimeout(saveSetup,400)};
+
+
+// ---------- analysis: variance index, tracking, mortality ----------
+function buildMasks(AW,AH){
+  return S.wells.map(w=>{const q=wellGeom(w,AW),r=q.rad*0.9;
+    const x0=Math.max(0,Math.floor(q.cx-r)),y0=Math.max(0,Math.floor(q.cy-r)),x1=Math.min(AW-1,Math.ceil(q.cx+r)),y1=Math.min(AH-1,Math.ceil(q.cy+r));
+    const bw=Math.max(x1-x0,y1-y0)+1,idx=[],lx=[],ly=[];
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if((x-q.cx)*(x-q.cx)+(y-q.cy)*(y-q.cy)<=r*r){idx.push(y*AW+x);lx.push(x-x0);ly.push(y-y0)}
+    return {n:idx.length,idx:Int32Array.from(idx),lx:Uint16Array.from(lx),ly:Uint16Array.from(ly),bw,x0,y0,rad:q.rad,pxmm:q.rad/(S.wmm/2)}});
+}
+function readRow(c,AW,AH,masks,act,noise){
+  const d=c.getImageData(0,0,AW,AH).data,row=[];
+  for(const wi of act){const m=masks[wi],g=new Uint8Array(m.n);
+    for(let j=0;j<m.n;j++){const q=m.idx[j]*4;let v=(d[q]*77+d[q+1]*150+d[q+2]*29)>>8;if(noise)v=clamp(v+gauss(Math.random)*3.5,0,255);g[j]=v}
+    row[wi]=g}
+  return row;
+}
+function analyseWindow(fr,masks,act,set){
+  const nF=fr.length,out=new Array(S.wells.length).fill(null),dt=1/set.fps,vars={};
+  let sum=0,sum2=0,cnt=0;
+  for(const wi of act){const n=masks[wi].n,mu=new Float32Array(n),va=new Float32Array(n);
+    for(let k=0;k<nF;k++){const g=fr[k][wi];for(let j=0;j<n;j++)mu[j]+=g[j]}
+    for(let j=0;j<n;j++)mu[j]/=nF;
+    for(let k=0;k<nF;k++){const g=fr[k][wi];for(let j=0;j<n;j++){const d=g[j]-mu[j];va[j]+=d*d}}
+    for(let j=0;j<n;j++){va[j]/=Math.max(1,nF-1);sum+=va[j];sum2+=va[j]*va[j]}
+    cnt+=n;vars[wi]=va}
+  let thr;
+  if(set.thm==='robust'){const all=new Float32Array(cnt);let o=0;for(const wi of act){all.set(vars[wi],o);o+=vars[wi].length}
+    all.sort();const md=all[cnt>>1];for(let j=0;j<cnt;j++)all[j]=Math.abs(all[j]-md);all.sort();thr=md+set.sig*1.4826*all[cnt>>1]}
+  else{const mu=sum/cnt,sdv=Math.sqrt(Math.max(0,sum2/cnt-mu*mu));thr=mu+set.sig*sdv}
+  for(const wi of act){
+    const m=masks[wi],va=vars[wi];let mi=0;for(let j=0;j<m.n;j++)if(va[j]>thr)mi++;
+    const maxA=0.12*Math.PI*m.rad*m.rad,frames=[],counts=[],lens=[];let pupN=0,blobN=0;
+    for(let k=0;k<nF;k++){const b=findBlobs(fr[k][wi],m,set.con,set.min,maxA);frames.push(b);counts.push(b.length);
+      for(const o of b){blobN++;if(o.asp<set.asp)pupN++;lens.push(2*Math.sqrt(o.a*Math.max(o.asp,1)/Math.PI)/m.pxmm)}}
+    const {tracks,speeds}=trackWell(frames,dt,m.pxmm,Math.max(4,2.5*set.burst*dt*m.pxmm));
+    const ns=speeds.length,st=[];let mov=0;
+    for(const t of tracks){const p=t.pts;if(p.length<6)continue;
+      if(Math.hypot(p[p.length-2]-p[0],p[p.length-1]-p[1])/m.pxmm>=set.move)mov++;
+      if(p.length<10)continue;let path=0;for(let i=2;i<p.length;i+=2)path+=Math.hypot(p[i]-p[i-2],p[i+1]-p[i-1]);
+      if(path>0)st.push(Math.hypot(p[p.length-2]-p[0],p[p.length-1]-p[1])/path)}
+    out[wi]={mi,count:median(counts),spd:ns?mean(speeds):NaN,rest:ns?speeds.filter(s=>s<set.rest).length/ns:NaN,
+      burst:ns?speeds.filter(s=>s>set.burst).length/ns:NaN,len:median(lens),pup:blobN?pupN/blobN:NaN,str:mean(st),mov,
+      tr:tracks.filter(t=>t.pts.length>=8).slice(0,15).map(t=>t.pts.map(v=>Math.round(v*10)/10))};
+  }
+  return out;
+}
+function aggregate(subs,act){
+  const out=new Array(S.wells.length).fill(null);
+  for(const wi of act){const a=subs.map(s=>s[wi]);
+    out[wi]={mi:mean(a.map(m=>m.mi)),count:median(a.map(m=>m.count)),spd:mean(a.map(m=>m.spd)),rest:mean(a.map(m=>m.rest)),burst:mean(a.map(m=>m.burst)),
+      len:median(a.map(m=>m.len)),pup:mean(a.map(m=>m.pup)),str:mean(a.map(m=>m.str)),mov:Math.max(...a.map(m=>m.mov)),
+      actFrac:a.filter(m=>m.mov>0).length/a.length,tr:a[a.length-1].tr}}
+  return out;
+}
+// ---------- capture ----------
+function drawCrop(c,video,W,H){const k=S.crop,vw=video.videoWidth,vh=video.videoHeight;c.drawImage(video,k.x*vw,k.y*vh,k.w*vw,k.h*vh,0,0,W,H)}
+async function captureBurst(src,t0,nF,set,X){
+  const fr=[],tStart=performance.now();
+  for(let k=0;k<nF;k++){
+    if(S.abort)throw new Error('Stopped');
+    const tf=performance.now();let c=X.lctx;
+    if(src.kind==='demo'){demoStep(1/set.fps);demoRender(X.AW,X.AH);c=fctx}
+    else if(src.kind==='video'){await seek(src.video,t0+k/set.fps);drawCrop(X.lctx,src.video,X.AW,X.AH)}
+    else drawCrop(X.lctx,src.video,X.AW,X.AH);
+    fr.push(readRow(c,X.AW,X.AH,X.masks,X.act,src.kind==='demo'));
+    if(src.kind==='live'){const w=1000/set.fps-(performance.now()-tf);if(w>1)await sleep(w);else await tick()}
+    else if(k%3===2)await tick();
+  }
+  const fps=src.kind==='live'?Math.max(1,nF/((performance.now()-tStart)/1000)):set.fps;
+  return {fr,fps};
+}
+async function analyseClipSource(src,dur,X,set,note){
+  const K=set.K,nF=Math.max(3,Math.round(set.len*set.fps)),subs=[];
+  if(src.kind==='demo')demoInit(src.hour);
+  for(let k=0;k<K;k++){
+    const tc=dur*(k+0.5)/K;
+    if(src.kind==='live'){while(!S.abort&&(performance.now()-src.t0)/1000<tc-set.len/2)await sleep(100)}
+    if(S.abort)throw new Error('Stopped');
+    note&&note('Sampling '+(k+1)+' of '+K);
+    const {fr,fps}=await captureBurst(src,Math.max(0,tc-set.len/2),nF,set,X);
+    await tick();subs.push(analyseWindow(fr,X.masks,X.act,Object.assign({},set,{fps})));await tick();
+  }
+  return aggregate(subs,X.act);
+}
+function makeX(set){
+  const AW=set.width,AH=Math.round(AW*S.H/S.W),act=S.wells.map((w,i)=>w.label.role!=='unused'?i:-1).filter(i=>i>=0);
+  const lcv=document.createElement('canvas');lcv.width=AW;lcv.height=AH;
+  return {AW,AH,act,masks:buildMasks(AW,AH),lcv,lctx:lcv.getContext('2d',{willReadFrequently:true})};
+}
+function seek(v,t){return new Promise((res,rej)=>{const tm=setTimeout(()=>rej(new Error('seek timeout')),6000);v.onseeked=()=>{clearTimeout(tm);res()};v.currentTime=Math.min(Math.max(0,t),Math.max(0,v.duration-0.05))})}
+// ---------- run uploaded clips or demo ----------
+async function runClips(){
+  if(S.src==='live'){$('#progTxt').textContent='Use Start monitoring for the live camera.';return}
+  if(!S.clips.length){$('#progTxt').textContent='Load a video or open the demo first.';return}
+  refreshMeta();const set=readSet(),X=makeX(set);S.abort=false;
+  if(!X.act.length){$('#progTxt').textContent='Label at least one well first.';return}
+  const plan=[...S.clips].sort((a,b)=>a.hour-b.hour),R={AW:X.AW,set,wins:[],hours:[]};
+  $('#btnRun').disabled=true;$('#btnStop').disabled=false;
+  try{
+    for(let n=0;n<plan.length;n++){
+      const c=plan[n],src=c.demo?{kind:'demo',hour:c.hour}:{kind:'video',video:c.video};
+      const w=await analyseClipSource(src,c.dur,X,set,t=>{$('#progTxt').textContent='Clip '+(n+1)+' of '+plan.length+': '+t;$('#prog').style.width=((n+0.5)/plan.length*100)+'%'});
+      R.wins.push({hour:c.hour,w});R.hours.push(c.hour);$('#prog').style.width=((n+1)/plan.length*100)+'%';
+    }
+    S.R=R;normalise();S.viewT=R.wins.length-1;S.heat='nmi';$('#progTxt').textContent='Done. '+R.wins.length+' clips analysed.';
+    $('#tslider').max=R.wins.length-1;$('#tslider').value=S.viewT;setTab('res');
+  }catch(e){$('#progTxt').textContent=e.message==='Stopped'?'Stopped.':'Analysis failed: '+e.message}
+  $('#btnRun').disabled=false;$('#btnStop').disabled=true;
+}
+// ---------- normalisation, controls, mortality ----------
+function wellIdxByRole(r){return S.wells.map((w,i)=>w.label.role===r?i:-1).filter(i=>i>=0)}
+function controlIdx(){const v=wellIdxByRole('vehicle');return v.length?v:wellIdxByRole('untreated')}
+function controlIdxFor(sp){const all=controlIdx();if(!S.multiSp)return all;const f=all.filter(i=>(S.wells[i].label.species||'')===(sp||''));return f.length?f:all}
+function normalise(){
+  const R=S.R,set=R.set,bl=wellIdxByRole('blank'),ct=controlIdx();
+  R.hasCtrl=ct.length>0;R.useCtrl=set.norm==='control'&&R.hasCtrl;
+  const sps=[...new Set(S.wells.map(w=>w.label.species||''))];
+  R.wins.forEach(win=>{
+    const b=set.sub&&bl.length?mean(bl.map(i=>win.w[i]?win.w[i].mi:NaN)):0;win.blank=b;
+    win.w.forEach(m=>{if(m)m.mic=Math.max(0,m.mi-b)});
+    win.cmS={};win.csS={};
+    sps.forEach(sp=>{const ids=controlIdxFor(sp);win.cmS[sp]=median(ids.map(i=>win.w[i]?win.w[i].mic:NaN));win.csS[sp]=median(ids.map(i=>win.w[i]?win.w[i].spd:NaN))});
+    win.cm=median(ct.map(i=>win.w[i]?win.w[i].mic:NaN));win.cs=median(ct.map(i=>win.w[i]?win.w[i].spd:NaN));
+  });
+  const baseOf=i=>{if(!R.live)return R.wins[0].w[i];const pre=R.markTs==null?[R.wins[0]]:R.wins.filter(w=>w.hour<0),use=pre.length?pre:[R.wins[0]];
+    return {mic:mean(use.map(w=>w.w[i]?w.w[i].mic:NaN)),spd:mean(use.map(w=>w.w[i]?w.w[i].spd:NaN))}};
+  const bases=S.wells.map((w,i)=>R.wins[0].w[i]?baseOf(i):null);
+  const N0=seededN();
+  R.wins.forEach(win=>win.w.forEach((m,i)=>{if(!m)return;
+    const sp=S.wells[i].label.species||'',base=bases[i];
+    const dm=R.useCtrl?win.cmS[sp]:base.mic,ds=R.useCtrl?win.csS[sp]:base.spd;
+    m.nmi=dm>0?m.mic/dm:NaN;m.nsp=ds>0?m.spd/ds:NaN;
+    m.mort=N0>0?clamp(1-Math.min(N0,m.mov)/N0,0,1):NaN;
+  }));
+}
+// ---------- groups and endpoints ----------
+function groupsAt(ti){
+  const win=S.R.wins[ti],map=new Map();
+  S.wells.forEach((w,i)=>{const l=w.label;if(l.role==='unused'||l.role==='blank'||!win.w[i])return;
+    const sp=l.species||'',key=l.role==='treat'?'t|'+cKey(l)+'|'+l.conc:l.role+(S.multiSp?'|'+sp:'');
+    if(!map.has(key))map.set(key,{key,role:l.role,compound:l.role==='treat'?cKey(l):'',sp,conc:l.role==='treat'?l.conc:0,unit:'ppm',idx:[]});
+    map.get(key).idx.push(i)});
+  return [...map.values()];
+}
+const gname=g=>g.role==='treat'?g.compound+' '+fmtC(g.conc)+' ppm':ROLES[g.role]+(S.multiSp&&g.sp?' · '+g.sp:'');
+function pickCtl(gs,sp){const c=gs.filter(g=>g.role==='vehicle'||g.role==='untreated'),pref=c.filter(g=>!S.multiSp||g.sp===sp);const p=pref.length?pref:c;return p.find(g=>g.role==='vehicle')||p[0]}
+function gmean(g,ti,k){return mean(g.idx.map(i=>S.R.wins[ti].w[i][k]))}
+function gsd(g,ti,k){return sd(g.idx.map(i=>S.R.wins[ti].w[i][k]))}
+function compoundsList(){return [...new Set(S.wells.filter(w=>w.label.role==='treat').map(w=>cKey(w.label)))]}
+function seededN(){const v=+$('#seeded').value;if(v>0)return v;if(!S.R||!S.R.wins.length)return NaN;const w0=S.R.wins[0].w;const c=median(controlIdx().map(i=>w0[i]?w0[i].count:NaN));return isFinite(c)&&c>0?Math.round(c):NaN}
+function ctrlEmergence(n,sp){const ids=controlIdxFor(sp).map(i=>S.outcome[S.wells[i].id]).filter(v=>v!=null&&v!=='');return ids.length?mean(ids.map(Number))/n:NaN}
+function endpointPoints(kind,cmp,ti){
+  const xs=[],ys=[],ws=[],n=seededN(),crc={},win=S.R.wins[ti];
+  const crate=sp=>{if(!(sp in crc))crc[sp]=ctrlEmergence(n,sp);return crc[sp]};
+  const cmort={};const cm=sp=>{if(!(sp in cmort)){const v=controlIdxFor(sp).map(i=>win.w[i]?win.w[i].mort:NaN);cmort[sp]=mean(v)}return cmort[sp]};
+  S.wells.forEach((w,i)=>{const l=w.label;if(l.role!=='treat'||cKey(l)!==cmp||!(l.conc>0))return;
+    const m=win.w[i],sp=l.species||'';let y=NaN;
+    if(kind==='mi')y=m?1-m.nmi:NaN;else if(kind==='sp')y=m?1-m.nsp:NaN;
+    else if(kind==='mo'){const c=cm(sp)||0;y=m&&isFinite(m.mort)&&c<1?(m.mort-c)/(1-c):NaN}
+    else{const e=S.outcome[w.id],r=crate(sp);y=(e==null||e===''||!(n>0)||!(r>0))?NaN:1-(e/n)/r}
+    if(isFinite(y)){xs.push(l.conc);ys.push(clamp(y,0,1));ws.push(i)}});
+  return {xs,ys,ws};
+}
+const EPK={mi:['Motility (MI)','MI'],sp:['Speed (SI)','SI'],mo:['Mortality (LC)','LC'],ie:['Emergence (IE)','IE']};
+function allEndpoints(ti,boot){
+  const rows=[];
+  for(const cmp of compoundsList())for(const kind of ['mi','sp','mo','ie']){
+    const p=endpointPoints(kind,cmp,ti),r=p.xs.length?fitEndpoint(p.xs,p.ys,boot):null;rows.push({cmp,kind,unit:'ppm',r,p})}
+  return rows;
+}
+function qcFlags(ti){
+  const f=[],R=S.R,win=R.wins[ti];
+  if(!R.hasCtrl)f.push('No vehicle or untreated control wells are labelled. Normalisation uses each well\'s own baseline.');
+  if(!R.live&&R.wins[0].hour>0&&!R.useCtrl)f.push('The first clip is at hour '+fmt(R.wins[0].hour,1)+'. Normalising to the first clip assumes it is a pre-exposure baseline.');
+  if(R.hasCtrl&&R.wins.length>1){const a=R.wins[0].cm,b=R.wins[R.wins.length-1].cm;if(a>0&&b/a<0.5)f.push('Control motility fell by more than half over the run. Check for overgrowth, oxygen depletion or evaporation.')}
+  const bl=wellIdxByRole('blank');if(bl.length&&R.hasCtrl){const bm=mean(bl.map(i=>win.w[i]?win.w[i].mi:NaN)),cm=win.cm;if(cm>0&&bm/cm>0.1)f.push('Blank wells show motion above 10 percent of control. Look for vibration, bubbles or lighting flicker.')}
+  const sd_=seededN();if(sd_>0){const lowc=R.wins[0].w.map((m,i)=>m&&S.wells[i].label.role!=='blank'&&m.count<0.6*sd_?S.wells[i].id:null).filter(Boolean);
+    if(lowc.length)f.push(lowc.length+' wells show fewer than 60 percent of the expected larvae in the first reading ('+lowc.slice(0,8).join(', ')+(lowc.length>8?', ...':'')+'). Raise contrast, lower the minimum area, or enter the seeded number.')}
+  const still=win.w.map((m,i)=>m&&S.wells[i].label.role!=='blank'&&m.count>0&&m.actFrac===0?S.wells[i].id:null).filter(Boolean);
+  if(still.length)f.push(still.length+' wells showed no movement in any sampled period of this reading, so larvae there are likely dead: '+still.slice(0,10).join(', ')+(still.length>10?', ...':'')+'.');
+  allEndpoints(ti,0).forEach(e=>{if(!e.r)return;if(e.r.r2<0.8)f.push(EPK[e.kind][1]+' fit for '+e.cmp+' has R² '+fmt(e.r.r2)+'. Treat the potency as approximate.');
+    if(e.r.f50)f.push(EPK[e.kind][1]+'50 for '+e.cmp+' lies '+e.r.f50+' the tested range. Extend the dilution series.')});
+  return f;
+}
+
+
+// ---------- demo plate ----------
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(r){return (r()+r()+r()+r()-2)*1.73}
+const DEMO_HOURS=[0,6,12,24,48,72],DEMO_N0=5;
+const DEMO_POT={'NB-vi':{lic:-1.3,h:1.4},'Pyriproxyfen':{lic:-2.3,h:1.6}};
+function demoInit(hour){
+  const D=S.demo,f=FORMATS[S.fmt];D.hour=hour;D.rng=mulberry(7000+Math.round(hour*10));D.L=new Map();
+  const ramp=1-Math.exp(-hour/30);
+  for(const w of S.wells){const t=D.truth.get(w.id);if(!t||t.role==='blank'||t.role==='unused')continue;
+    const pot=DEMO_POT[t.cmp];const eff=t.role==='treat'&&pot&&t.c>0?hill(t.c,pot.lic,Math.log(pot.h)):0;
+    const sr=mulberry(w.r*131+w.c*17+5),arr=[],R=f.mm/2;
+    for(let i=0;i<DEMO_N0;i++){const u=sr(),v=sr();const aff=u<eff*ramp;
+      const pup=aff?(hour>=36&&v<0.55):(hour>=60&&v<0.2);
+      const a=D.rng()*6.283,rr=Math.sqrt(D.rng())*(R-1.2);
+      arr.push({x:rr*Math.cos(a),y:rr*Math.sin(a),th:D.rng()*6.283,aff,pup,L:1.5+0.4*sr()+(aff&&!pup?-0.2:0)})}
+    D.L.set(w.id,arr)}
+}
+function demoStep(dt){
+  const D=S.demo,R=FORMATS[S.fmt].mm/2;
+  for(const arr of D.L.values())for(const l of arr){
+    let sp;const u=D.rng();
+    if(l.pup)sp=u<0.7?0:0.8;else if(l.aff)sp=u<0.85?0:0.4*D.rng();else sp=u<0.2?0:u>0.96?12+4*D.rng():2.5+2*D.rng();
+    if(sp>0)l.th+=gauss(D.rng)*0.5;l.x+=Math.cos(l.th)*sp*dt;l.y+=Math.sin(l.th)*sp*dt;
+    const d=Math.hypot(l.x,l.y),lim=R-0.9;if(d>lim){l.x*=lim/d;l.y*=lim/d;l.th+=Math.PI}}
+}
+function demoRender(W,H){
+  const D=S.demo,g=D.grid;frameCv.width=W;frameCv.height=H;
+  fctx.fillStyle='rgb(70,72,74)';fctx.fillRect(0,0,W,H);
+  const save=S.grid;S.grid=g;
+  for(const w of S.wells){const q=wellGeom(w,W);
+    fctx.fillStyle='rgb(205,205,200)';fctx.beginPath();fctx.arc(q.cx,q.cy,q.rad,0,6.283);fctx.fill();
+    const arr=D.L&&D.L.get(w.id);if(!arr)continue;const pxmm=q.rad/(FORMATS[S.fmt].mm/2);
+    fctx.fillStyle='rgb(35,33,30)';
+    for(const l of arr){fctx.save();fctx.translate(q.cx+l.x*pxmm,q.cy+l.y*pxmm);fctx.rotate(l.th);fctx.beginPath();
+      if(l.pup)fctx.ellipse(0,0,0.6*pxmm,0.42*pxmm,0,0,6.283);else fctx.ellipse(0,0,l.L/2*pxmm,0.18*pxmm,0,0,6.283);
+      fctx.fill();fctx.restore()}}
+  S.grid=save;
+}
+function setupDemo(){
+  stopCamera();
+  S.fmt='96';S.wmm=6.4;S.W=960;S.H=720;S.crop={x:0,y:0,w:1,h:1};S.cropMode=false;buildWells();defaultGrid();
+  S.lists.compounds=['NB-vi','Pyriproxyfen'];if(!S.lists.species.includes('Aedes aegypti'))S.lists.species.unshift('Aedes aegypti');
+  S.lists.concs=[0.0005,0.0015,0.0046,0.0137,0.0412,0.123,0.37,1.11,3.33,10];
+  const truth=new Map(),SP='Aedes aegypti',lab=(w,role,cmp,c)=>{w.label={role,species:role==='blank'?'':SP,compound:cmp,conc:c,unit:'ppm'};truth.set(w.id,{role,cmp,c})};
+  for(const w of S.wells){
+    if(w.c<10&&w.r<3)lab(w,'treat','NB-vi',+(10/Math.pow(3,w.c)).toPrecision(3));
+    else if(w.c<10&&w.r<6)lab(w,'treat','Pyriproxyfen',+(1/Math.pow(3,w.c)).toPrecision(3));
+    else if(w.c>=10&&w.r<3)lab(w,'vehicle','',0);
+    else if(w.c>=10&&w.r<6)lab(w,'untreated','',0);
+    else if(w.r===6)lab(w,w.c<6?'vehicle':'untreated','',0);
+    else if(w.r===7&&w.c<4)lab(w,'blank','',0);
+    else{w.label=blankLabel();truth.set(w.id,{role:'unused',cmp:'',c:0})}}
+  S.demo={truth,grid:JSON.parse(JSON.stringify(S.grid)),hour:0,L:new Map(),rng:Math.random};
+  S.clips=DEMO_HOURS.map(h=>({name:'Demo plate '+h+' h',hour:h,dur:120,demo:true}));
+  S.src='demo';$('#seeded').value=DEMO_N0;$('#s_w').value='1280';$('#s_fps').value='20';$('#s_len').value='1.5';$('#m_k').value='4';S.outcome={};S.R=null;
+  for(const w of S.wells){const t=truth.get(w.id);if(t.role==='blank'||t.role==='unused')continue;
+    const pot=DEMO_POT[t.cmp];const ie=t.role==='treat'&&pot?hill(t.c,pot.lic-0.5,Math.log(pot.h)):0;
+    const r=mulberry(w.r*977+w.c*31+3);let e=0;for(let i=0;i<DEMO_N0;i++)if(r()<0.92*(1-ie))e++;S.outcome[w.id]=e}
+  frameCv.width=S.W;frameCv.height=S.H;S.preview=true;demoInit(0);demoRender(S.W,S.H);
+  renderClips();syncAll();setTab('wells');
+}
+
+
+// ---------- preview, crop, files ----------
+function paintPreview(v){
+  const vw=v.videoWidth,vh=v.videoHeight;if(!vw)return;
+  const k=S.cropMode?{x:0,y:0,w:1,h:1}:S.crop,H=Math.round(S.W*(k.h*vh)/(k.w*vw));
+  if(frameCv.width!==S.W||frameCv.height!==H){frameCv.width=S.W;frameCv.height=H}
+  fctx.drawImage(v,k.x*vw,k.y*vh,k.w*vw,k.h*vh,0,0,S.W,H);
+  if(!S.cropMode)S.H=H;
+}
+async function refreshPreview(){
+  if(S.src==='video'&&S.clips[0]&&S.clips[0].video){const v=S.clips[0].video;try{await seek(v,Math.min(0.2,v.duration/2))}catch(e){}paintPreview(v)}
+  else if(S.src==='live'&&S.live)paintPreview(S.live.video);
+  draw();
+}
+function cropAvailable(){return S.src==='video'||S.src==='live'}
+function enterCrop(){
+  if(!cropAvailable()){$('#camMsg').textContent='Load a video or start the camera first.';return}
+  S.cropMode=true;const c=S.crop;S.cropRect=(c.w<1||c.h<1)?{...c}:{x:0.1,y:0.1,w:0.8,h:0.8};
+  $('#cropIdle').hidden=true;$('#cropOn').hidden=false;refreshPreview();
+}
+function leaveCrop(){S.cropMode=false;$('#cropIdle').hidden=false;$('#cropOn').hidden=true}
+async function applyCrop(){
+  const r=S.cropRect;if(r.w>0.05&&r.h>0.05)S.crop={x:clamp(r.x,0,1),y:clamp(r.y,0,1),w:Math.min(r.w,1-r.x),h:Math.min(r.h,1-r.y)};
+  leaveCrop();await refreshPreview();defaultGrid();syncAll();
+}
+async function cancelCrop(){leaveCrop();await refreshPreview()}
+async function resetCrop(){S.crop={x:0,y:0,w:1,h:1};leaveCrop();await refreshPreview();defaultGrid();syncAll()}
+async function loadVideo(file){
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=URL.createObjectURL(file);
+  await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(new Error('Cannot read '+file.name));setTimeout(()=>rej(new Error('Timed out reading '+file.name)),20000)});
+  return v;
+}
+async function addFiles(files){
+  stopCamera();
+  for(const f of files){try{const v=await loadVideo(f);
+    if(S.src!=='video'){S.clips=[];S.src='video';S.demo=null;S.R=null;S.crop={x:0,y:0,w:1,h:1};S.W=960}
+    S.clips.push({name:f.name,video:v,dur:v.duration||120,hour:S.clips.length?S.clips[S.clips.length-1].hour+24:0});
+  }catch(e){$('#camMsg').textContent=e.message}}
+  if(S.src==='video'&&S.clips.length){S.preview=true;await refreshPreview();defaultGrid();$('#camMsg').textContent=S.clips.length+' clip(s) loaded. Set the hour of each clip below.'}
+  renderClips();syncAll();
+}
+function renderClips(){
+  const tb=$('#clipTbl tbody');tb.textContent='';$('#clipBox').hidden=!S.clips.length;
+  S.clips.forEach((c,i)=>{const hi=el('input',{type:'number',step:'any',value:c.hour,'aria-label':'Hour of '+c.name});
+    hi.addEventListener('change',()=>{c.hour=+hi.value||0});
+    const rm=el('button',{class:'ghost',text:'Remove',onclick:()=>{S.clips.splice(i,1);renderClips()}});
+    tb.append(el('tr',{},el('td',{text:c.name}),el('td',{},hi),el('td',{class:'n',text:fmt(c.dur,0)+' s'}),el('td',{},rm)))});
+}
+// ---------- live camera: flash, focus, recording ----------
+const camMsg=t=>{$('#camMsg').textContent=t};
+const caps=()=>{try{return S.live&&S.live.track.getCapabilities?S.live.track.getCapabilities():{}}catch(e){return {}}};
+function capsInfo(){
+  const c=caps(),fl=c.torch?'Flash: available':'Flash: not supported by this browser or device',
+    fo=c.focusDistance&&c.focusMode&&c.focusMode.includes('manual')?'Focus: auto sweep available':c.focusMode&&c.focusMode.includes('continuous')?'Focus: continuous autofocus':'Focus: not adjustable here';
+  $('#camCaps').textContent=fl+' · '+fo;$('#btnFlash').disabled=!c.torch;
+}
+async function setTorch(on){
+  if(!S.live)return false;
+  try{await S.live.track.applyConstraints({advanced:[{torch:on}]});S.torch=on;$('#btnFlash').textContent=on?'Flash off':'Flash on';$('#btnFlash').classList.toggle('on',on);return true}
+  catch(e){S.torch=false;return false}
+}
+const shC=document.createElement('canvas'),shX=shC.getContext('2d',{willReadFrequently:true});
+function sharpness(){
+  if(!S.preview||!frameCv.width)return NaN;const w=240,h=Math.max(40,Math.round(w*frameCv.height/frameCv.width));
+  shC.width=w;shC.height=h;shX.drawImage(frameCv,0,0,w,h);const d=shX.getImageData(0,0,w,h).data,g=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++)g[i]=d[i*4]*0.299+d[i*4+1]*0.587+d[i*4+2]*0.114;
+  let s=0,s2=0,n=0;for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s+=l;s2+=l*l;n++}
+  return s2/n-(s/n)*(s/n);
+}
+function updateFocusMeter(){
+  const s=sharpness();if(!isFinite(s))return;S.sharp=s;S.sharpMax=Math.max(S.sharpMax*0.998,s);
+  const r=S.sharpMax>0?clamp(s/S.sharpMax,0,1):0;$('#focusBar').style.width=Math.round(r*100)+'%';
+  $('#focusTxt').textContent=r>0.8?'Sharp':r>0.5?'Fair':'Soft, refocus';
+}
+async function autoFocus(){
+  if(!S.live)return 'no camera';const tr=S.live.track,c=caps();
+  try{
+    if(c.focusDistance&&c.focusMode&&c.focusMode.includes('manual')){
+      await tr.applyConstraints({advanced:[{focusMode:'manual'}]});let best=null;const lo=c.focusDistance.min,hi=c.focusDistance.max;
+      for(let i=0;i<12;i++){const d=lo+(hi-lo)*i/11;await tr.applyConstraints({advanced:[{focusMode:'manual',focusDistance:d}]});await sleep(300);const s=sharpness();if(isFinite(s)&&(!best||s>best.s))best={s,d}}
+      if(best)await tr.applyConstraints({advanced:[{focusMode:'manual',focusDistance:best.d}]});S.sharpMax=Math.max(S.sharpMax,best?best.s:0);await sleep(300);return 'focus swept'}
+    if(c.focusMode&&c.focusMode.includes('continuous')){await tr.applyConstraints({advanced:[{focusMode:'continuous'}]});await sleep(1500);return 'continuous autofocus'}
+  }catch(e){}
+  return 'focus not adjustable';
+}
+function pickMime(){const c=['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'];return window.MediaRecorder?(c.find(m=>MediaRecorder.isTypeSupported(m))||''):null}
+function startRec(){
+  if(!window.MediaRecorder||!S.live)return null;const mime=pickMime();
+  try{const rec=new MediaRecorder(S.live.stream,mime?{mimeType:mime,videoBitsPerSecond:2500000}:{}),chunks=[];
+    rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    const done=new Promise(r=>{rec.onstop=()=>r(new Blob(chunks,{type:rec.mimeType||mime||'video/webm'}))});rec.start(1000);return {rec,done}}
+  catch(e){return null}
+}
+function clipName(i,blob){const d=new Date(),p=n=>String(n).padStart(2,'0');return 'plate-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'-r'+(i+1)+(/mp4/.test(blob.type)?'.mp4':'.webm')}
+function downloadBlob(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
+async function startCamera(){
+  stopCamera();camMsg('');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg('This page cannot reach a camera. Live camera needs a secure (https) page, and a file opened from phone storage is not one. Tap "Record with camera app" to film the plate with your phone\'s own camera and analyse that video, or host this file on https for live monitoring.');return}
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:false});
+    const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=stream;
+    await new Promise(r=>{v.onloadedmetadata=r});await v.play();
+    S.live={video:v,stream,track:stream.getVideoTracks()[0],raf:0,last:0,fm:0};S.src='live';S.clips=[];S.demo=null;S.R=null;S.crop={x:0,y:0,w:1,h:1};S.W=960;S.sharpMax=0;
+    paintPreview(v);buildWells();defaultGrid();S.preview=true;renderClips();liveLoop();capsInfo();syncAll();
+    camMsg('Camera on at '+v.videoWidth+' x '+v.videoHeight+'. Crop to the plate, then label the wells.');
+  }catch(e){
+    camMsg(e&&(e.name==='NotAllowedError'||e.name==='SecurityError')?'Camera access was blocked. Allow the camera for this page in the browser. The Claude preview always blocks the camera. Use "Record with camera app", or host the file on https.':e&&e.name==='NotFoundError'?'No camera was found on this device.':'Could not start the camera: '+(e&&e.message||e));
+  }
+}
+function liveLoop(){
+  if(!S.live)return;const L=S.live,now=performance.now();
+  if(now-L.last>66&&L.video.readyState>=2){L.last=now;paintPreview(L.video);draw();if(now-L.fm>500){L.fm=now;updateFocusMeter()}}
+  L.raf=requestAnimationFrame(liveLoop);
+}
+function stopCamera(){
+  S.abort=true;
+  if(S.mon){S.mon.stop=true}
+  if(S.live){cancelAnimationFrame(S.live.raf);try{S.live.track.applyConstraints({advanced:[{torch:false}]})}catch(e){}S.live.stream.getTracks().forEach(t=>t.stop());S.live=null;if(S.src==='live'){S.src=null;S.preview=false}}
+  S.torch=false;const b=$('#btnFlash');if(b){b.textContent='Flash on';b.classList.remove('on')}
+}
+
+
+// ---------- stage drawing ----------
+const RC={treat:()=>cssv('--accent'),vehicle:()=>cssv('--warn'),untreated:()=>cssv('--good'),blank:()=>cssv('--muted'),unused:()=>'#8a9499'};
+function heatColor(v,lo,hi){const t=clamp((v-lo)/(hi-lo||1),0,1);return 'hsla('+(200-t*190)+',70%,50%,.72)'}
+const HEATS={nmi:['Motility (norm.)',0,1.2],nsp:['Speed (norm.)',0,1.2],mort:['Mortality (no movement)',0,1],rest:['Resting fraction',0,1],burst:['Burst fraction',0,0.3],len:['Body length (mm)',1,6],pup:['Pupa-like fraction',0,1],count:['Larvae detected',0,DEMO_N0+1]};
+function wellValue(i){const R=S.R;if(!R)return null;const win=R.wins[S.viewT];if(!win)return null;const m=win.w[i];return m?m[S.heat]:null}
+function draw(){
+  const W=cvs.width,H=S.preview?Math.round(W*frameCv.height/frameCv.width):Math.round(W*0.75);
+  if(cvs.height!==H)cvs.height=H;
+  ctx.fillStyle='#0f1a1e';ctx.fillRect(0,0,W,H);
+  if(!S.preview){ctx.fillStyle='#9fb6bd';ctx.font='15px system-ui,sans-serif';ctx.textAlign='center';ctx.fillText('Start the camera, upload a video or open the demo',W/2,H/2);ctx.textAlign='start';return}
+  ctx.drawImage(frameCv,0,0,W,H);
+  if(S.cropMode&&S.cropRect){const r=S.cropRect,x=r.x*W,y=r.y*H,w=r.w*W,h=r.h*H;
+    ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,W,y);ctx.fillRect(0,y+h,W,H-y-h);ctx.fillRect(0,y,x,h);ctx.fillRect(x+w,y,W-x-w,h);
+    ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);ctx.fillStyle='#fff';
+    [[x,y],[x+w,y],[x,y+h],[x+w,y+h]].forEach(([cx,cy])=>{ctx.beginPath();ctx.arc(cx,cy,12,0,6.283);ctx.fill()});return}
+  if(S.tab==='cam'||!S.grid)return;
+  const showHeat=S.R&&(S.tab==='mon'||S.tab==='res'),hv=showHeat?S.wells.map((w,i)=>wellValue(i)):[];
+  S.wells.forEach((w,i)=>{const q=wellGeom(w,W),l=w.label,sel=S.tab==='wells'&&i===S.sel;
+    ctx.beginPath();ctx.arc(q.cx,q.cy,q.rad,0,6.283);
+    if(showHeat&&hv[i]!=null&&isFinite(hv[i])){const h=HEATS[S.heat]||HEATS.nmi;ctx.fillStyle=heatColor(hv[i],h[1],h[2]);ctx.fill()}
+    ctx.lineWidth=sel?3.5:1.6;ctx.strokeStyle=sel?'#fff':RC[l.role]();ctx.globalAlpha=l.role==='unused'&&!sel?0.45:1;ctx.stroke();ctx.globalAlpha=1;
+    if(sel){ctx.fillStyle='rgba(255,255,255,.22)';ctx.fill()}
+    if(showHeat&&S.tab==='res'&&$('#trk').value==='1'&&S.R.wins[S.viewT]){const wm=S.R.wins[S.viewT].w[i];if(wm&&wm.tr){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=1;const k=W/S.R.AW;
+      for(const t of wm.tr){ctx.beginPath();for(let j=0;j<t.length;j+=2){const px=t[j]*k,py=t[j+1]*k;j?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.stroke()}}}
+    if(q.rad>11){ctx.fillStyle='rgba(255,255,255,.92)';ctx.font='500 '+Math.max(9,Math.min(12,q.rad*.42))+'px ui-monospace,Menlo,monospace';ctx.textAlign='center';ctx.fillText(w.id,q.cx,q.cy-q.rad-3);
+      if(S.tab==='wells'&&l.role==='treat'&&q.rad>16){ctx.fillStyle='rgba(255,255,255,.85)';ctx.font='9px ui-monospace,Menlo,monospace';ctx.fillText(fmtC(l.conc),q.cx,q.cy+3)}ctx.textAlign='start'}
+  });
+}
+// ---------- stage pointer handling ----------
+function pt(e){const r=cvs.getBoundingClientRect();return {x:(e.clientX-r.left)*cvs.width/r.width,y:(e.clientY-r.top)*cvs.width/r.width}}
+let drag=null;
+function cropDown(p){
+  const W=cvs.width,H=cvs.height,r=S.cropRect,px=r.x*W,py=r.y*H,pw=r.w*W,ph=r.h*H;
+  for(const [cx,cy,n] of [[px,py,'nw'],[px+pw,py,'ne'],[px,py+ph,'sw'],[px+pw,py+ph,'se']])if(Math.hypot(p.x-cx,p.y-cy)<60)return {m:'resize',c:n};
+  if(p.x>px&&p.x<px+pw&&p.y>py&&p.y<py+ph)return {m:'move',ox:p.x/W-r.x,oy:p.y/H-r.y};
+  return {m:'new',x0:p.x/W,y0:p.y/H};
+}
+function cropMove(d,p){
+  const W=cvs.width,H=cvs.height,r=S.cropRect,x=clamp(p.x/W,0,1),y=clamp(p.y/H,0,1);
+  if(d.m==='move'){r.x=clamp(x-d.ox,0,1-r.w);r.y=clamp(y-d.oy,0,1-r.h)}
+  else if(d.m==='new'){r.x=Math.min(x,d.x0);r.y=Math.min(y,d.y0);r.w=Math.abs(x-d.x0);r.h=Math.abs(y-d.y0)}
+  else{let x0=r.x,y0=r.y,x1=r.x+r.w,y1=r.y+r.h;
+    if(d.c.includes('w'))x0=Math.min(x,x1-0.05);else x1=Math.max(x,x0+0.05);
+    if(d.c.includes('n'))y0=Math.min(y,y1-0.05);else y1=Math.max(y,y0+0.05);
+    r.x=x0;r.y=y0;r.w=x1-x0;r.h=y1-y0}
+}
+function hitWell(p){const W=cvs.width;let best=-1,bd=1e9;S.wells.forEach((w,i)=>{const q=wellGeom(w,W),d=Math.hypot(p.x-q.cx,p.y-q.cy);if(d<q.rad*1.1&&d<bd){bd=d;best=i}});return best}
+cvs.addEventListener('pointerdown',e=>{
+  if(!S.preview)return;const p=pt(e);cvs.setPointerCapture(e.pointerId);
+  if(S.cropMode)drag={m:'crop',d:cropDown(p)};
+  else if(S.tab==='wells'&&S.grid)drag={m:'grid',x:p.x,y:p.y,gx:S.grid.x0,gy:S.grid.y0,moved:false};
+  else if(S.tab==='res')drag={m:'tap'};
+});
+cvs.addEventListener('pointermove',e=>{
+  if(!drag)return;const p=pt(e),W=cvs.width;
+  if(drag.m==='crop'){cropMove(drag.d,p);draw()}
+  else if(drag.m==='grid'){if(!drag.moved&&Math.hypot(p.x-drag.x,p.y-drag.y)>10)drag.moved=true;
+    if(drag.moved){S.grid.x0=drag.gx+(p.x-drag.x)/W;S.grid.y0=drag.gy+(p.y-drag.y)/W;syncSliders();draw()}}
+});
+cvs.addEventListener('pointerup',e=>{
+  if(!drag)return;const p=pt(e);
+  if(drag.m==='grid'&&!drag.moved){const i=hitWell(p);if(i>=0){S.sel=i;wellEditorSync();draw()}}
+  else if(drag.m==='tap'){const i=hitWell(p);if(i>=0){S.inspect=i;showInspect()}}
+  drag=null;draw();
+});
+
+
+// ---------- scheduled monitoring: timed clips with flash and focus ----------
+const monMsg=t=>{$('#monStat').textContent=t},monSub=t=>{$('#monSub').textContent=t};
+function relabel(){const R=S.R,ref=R.markTs==null?0:R.markTs;R.wins.forEach(w=>w.hour=(w.ts-ref)/3600);R.hours=R.wins.map(w=>w.hour)}
+function liveRefresh(){
+  const R=S.R;$('#tslider').max=R.wins.length-1;if(S.follow)S.viewT=R.wins.length-1;$('#tslider').value=S.viewT;
+  if(S.tab==='res')fillResults();draw();
+}
+function monSummary(){
+  const R=S.R,ti=R.wins.length-1,last=R.wins[ti],ct=controlIdx(),cm=ct.length?mean(ct.map(i=>last.w[i]?last.w[i].nmi:NaN)):NaN;
+  const tr=S.wells.map((w,i)=>w.label.role==='treat'&&last.w[i]?i:-1).filter(i=>i>=0);
+  const tm=mean(tr.map(i=>last.w[i].nmi)),mo=mean(tr.map(i=>last.w[i].mort));
+  const still=last.w.filter((m,i)=>m&&S.wells[i].label.role!=='blank'&&m.count>0&&m.actFrac===0).length;
+  monSub('Reading '+R.wins.length+' done · motility: controls '+fmt(cm)+', treated '+fmt(tm)+' · mortality (treated) '+(isFinite(mo)?Math.round(mo*100)+'%':'-')+' · '+still+' wells with no movement');
+}
+async function wakeOn(){try{if(navigator.wakeLock){S.wake=await navigator.wakeLock.request('screen')}}catch(e){}}
+function wakeOff(){try{if(S.wake)S.wake.release()}catch(e){}S.wake=null}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.liveRun)wakeOn()});
+function monButtons(run){$('#btnStartMon').disabled=run;$('#btnNow').disabled=run;$('#btnStopMon').disabled=!run;$('#btnMark').disabled=!run||!S.R||S.R.markTs!=null}
+async function startMonitor(once){
+  if(!S.live){monMsg('Start the camera first (Camera tab).');return}
+  if(S.liveRun)return;refreshMeta();
+  const set=readSet(),L=set.clipLen,intMin=Math.max(1,+$('#m_int').value||30);
+  if(!S.wells.some(w=>w.label.role!=='unused')){monMsg('Label at least one well first (Wells tab).');return}
+  if(!once&&intMin*60<L+25){monMsg('The interval must be longer than the clip length ('+L+' s) plus about 25 s for focusing and saving.');return}
+  const X=makeX(set);let R=S.R;
+  if(once&&R&&R.live){R.set=set}else{R={AW:X.AW,set,wins:[],hours:[],live:true,tscale:intMin<=10?60:1,markTs:null};S.R=R;S.sessT0=performance.now();S.viewT=0}
+  S.liveRun=true;S.abort=false;S.follow=true;monButtons(true);await wakeOn();
+  const maxN=once?1:(+$('#m_n').value||0),t0=performance.now();let i=0;
+  try{
+    while(!S.abort&&(maxN===0||i<maxN)){
+      const due=once?performance.now():t0+i*intMin*60000;
+      while(!S.abort&&performance.now()<due){const s=Math.ceil((due-performance.now())/1000);monMsg('Next reading in '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0'));await sleep(250)}
+      if(S.abort)break;
+      try{await doReading(R,set,X,L)}catch(e){if(!S.abort)monSub('Reading failed: '+(e&&e.message||e))}
+      i++;
+    }
+  }finally{
+    if(S.torch)await setTorch(false);S.liveRun=false;wakeOff();monButtons(false);
+    monMsg(S.abort?'Stopped.':'Finished '+i+' reading'+(i===1?'':'s')+'.');
+    if(S.R&&S.R.wins.length&&S.tab==='res')fillResults();
+  }
+}
+async function doReading(R,set,X,L){
+  const n=R.wins.length;
+  monMsg('Reading '+(n+1)+': preparing');
+  let fl=false;if($('#m_flash').value==='1'){fl=await setTorch(true);if(!fl)monSub('Flash is not available on this device. Continuing without it.')}
+  monMsg('Reading '+(n+1)+': focusing on the plate');const fm=await autoFocus();await sleep(600);
+  const save=$('#m_save').value,rec=save!=='no'?startRec():null;
+  if(!rec&&save!=='no')monSub('This browser cannot record video. Analysis continues without saving clips.');
+  const cs=performance.now(),src={kind:'live',video:S.live.video,t0:cs};let w=null,err=null;
+  const tick1=setInterval(()=>{const el_=Math.round((performance.now()-cs)/1000);if(!S.abort&&w===null&&!err)monMsg('Reading '+(n+1)+': recording '+Math.min(el_,L)+' of '+L+' s')},1000);
+  try{w=await analyseClipSource(src,L,X,set,t=>monSub(t+' · '+fm+(fl?' · flash on':'')))}catch(e){err=e}
+  clearInterval(tick1);
+  while(!S.abort&&performance.now()-cs<L*1000)await sleep(100);
+  let blob=null;if(rec){try{if(rec.rec.state!=='inactive')rec.rec.stop();blob=await rec.done}catch(e){}}
+  if(fl)await setTorch(false);
+  if(blob&&!S.abort){S.lastClip={blob,name:clipName(n,blob)};$('#btnLastClip').hidden=false;if(save==='dl')downloadBlob(blob,S.lastClip.name)}
+  if(err)throw err;
+  R.wins.push({ts:(cs-S.sessT0)/1000+L/2,hour:0,w});
+  if(n)R.wins[n-1].w.forEach(m=>{if(m)m.tr=null});
+  relabel();normalise();liveRefresh();monSummary();monButtons(true);
+}
+function markCompound(){
+  const R=S.R;if(!R||!R.live||R.markTs!=null)return;
+  R.markTs=(performance.now()-S.sessT0)/1000;relabel();if(R.wins.length){normalise();liveRefresh()}
+  $('#btnMark').disabled=true;monSub('Compound marked: this moment is now t = 0. Earlier readings show as negative time.');
+}
+
+
+// ---------- charts ----------
+const PAL=['#2aa0b0','#e07a3a','#8b72d6','#3fae74','#d65aa6','#b8a02e'];
+const seqCol=(i,n)=>'hsl('+(200-(n>1?i/(n-1):0)*185)+',65%,52%)';
+function setupCv(cv){const dpr=window.devicePixelRatio||1,r=cv.getBoundingClientRect(),w=Math.max(220,r.width),h=r.height||280;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);return {c,w,h}}
+function niceTicks(lo,hi,n){const span=hi-lo||1,raw=span/n,p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p,st=(f<1.5?1:f<3?2:f<7?5:10)*p,out=[];
+  for(let v=Math.ceil(lo/st)*st;v<=hi+st*1e-6;v+=st)out.push(+v.toPrecision(10));return out}
+function plot(cv,o){
+  const {c,w,h}=setupCv(cv),L=48,Rm=12,T=10,B=o.xlabel?38:24,pw=w-L-Rm,ph=h-T-B;
+  const fg=cssv('--muted'),ln=cssv('--line');c.font='11px '+cssv('--mono');
+  let xs=[],ys=[];o.series.forEach(s=>s.pts.forEach(p=>{if(isFinite(p[0])&&isFinite(p[1])){xs.push(o.xlog?Math.log10(p[0]):p[0]);ys.push(p[1])}}));
+  if(!xs.length){c.fillStyle=fg;c.fillText('No data yet',L+8,T+20);return}
+  let x0=o.xmin??Math.min(...xs),x1=o.xmax??Math.max(...xs);if(x0===x1){x0-=1;x1+=1}
+  if(o.xlog){x0=Math.floor(x0);x1=Math.ceil(x1);if(x0===x1)x1++}
+  let y0=o.ymin??Math.min(0,...ys),y1=o.ymax??Math.max(...ys,1e-9);if(o.ymax==null)y1*=1.08;
+  const X=v=>L+((o.xlog?Math.log10(v):v)-x0)/(x1-x0)*pw,Y=v=>T+ph-(v-y0)/(y1-y0)*ph;
+  c.strokeStyle=ln;c.lineWidth=1;c.fillStyle=fg;c.textAlign='right';
+  niceTicks(y0,y1,5).forEach(v=>{const y=Y(v);c.beginPath();c.moveTo(L,y);c.lineTo(L+pw,y);c.stroke();c.fillText(fmt(v,v<1?2:1),L-5,y+4)});
+  c.textAlign='center';
+  const xt=o.xlog?Array.from({length:x1-x0+1},(_,i)=>Math.pow(10,x0+i)):niceTicks(x0,x1,6);
+  xt.forEach(v=>{const x=X(v);if(x<L-1||x>L+pw+1)return;c.beginPath();c.moveTo(x,T+ph);c.lineTo(x,T+ph+4);c.stroke();c.fillText(o.xlog?fmtC(v):fmt(v,(x1-x0)<3?2:1),x,T+ph+16)});
+  c.fillStyle=fg;if(o.xlabel)c.fillText(o.xlabel,L+pw/2,h-4);
+  if(o.ylabel){c.save();c.translate(11,T+ph/2);c.rotate(-Math.PI/2);c.fillText(o.ylabel,0,0);c.restore()}
+  c.save();c.beginPath();c.rect(L,T-4,pw,ph+8);c.clip();
+  (o.vlines||[]).forEach(v=>{if(!isFinite(v.x))return;c.strokeStyle=v.color;c.setLineDash([4,4]);c.beginPath();c.moveTo(X(v.x),T);c.lineTo(X(v.x),T+ph);c.stroke();c.setLineDash([])});
+  o.series.forEach(s=>{const pts=s.pts.filter(p=>isFinite(p[0])&&isFinite(p[1])).sort((a,b)=>a[0]-b[0]);
+    c.strokeStyle=s.color;c.fillStyle=s.color;c.lineWidth=s.thin?1.4:2;c.setLineDash(s.dash||[]);
+    if(s.line!==false&&pts.length>1){c.beginPath();pts.forEach((p,i)=>i?c.lineTo(X(p[0]),Y(p[1])):c.moveTo(X(p[0]),Y(p[1])));c.stroke()}
+    c.setLineDash([]);
+    if(s.err)pts.forEach(p=>{if(p[2]>0){c.beginPath();c.moveTo(X(p[0]),Y(p[1]-p[2]));c.lineTo(X(p[0]),Y(p[1]+p[2]));c.stroke()}});
+    if(s.dots)pts.forEach(p=>{c.beginPath();c.arc(X(p[0]),Y(p[1]),s.r||3,0,6.283);c.fill()})});
+  c.restore();
+}
+function legend(id,items){const e=$(id);e.textContent='';items.forEach(it=>e.append(el('span',{},el('i',{style:'background:'+it[1]}),it[0])))}
+function curvePts(fit,lo,hi){const o=[];const a=Math.log10(lo)-0.6,b=Math.log10(hi)+0.6;for(let i=0;i<=60;i++){const x=Math.pow(10,a+(b-a)*i/60);o.push([x,hill(x,fit.lic,fit.lh)])}return o}
+const TCM={nmi:['Motility, normalised',0],nsp:['Speed, normalised',0],mort:['Mortality (no movement)',0],rest:['Resting fraction',0],burst:['Burst fraction',0],len:['Body length (mm)',0],pup:['Pupa-like fraction',0],count:['Larvae detected',0]};
+
+// ---------- results ----------
+function fillSelect(sel,opts,val){const keep=sel.value||val;sel.textContent='';opts.forEach(o=>sel.append(el('option',{value:o[0],text:o[1]})));if(opts.some(o=>o[0]===keep))sel.value=keep}
+let epCache=null;
+function fillResults(){
+  if(!S.R)return;const R=S.R,ti=S.viewT,cmps=compoundsList();
+  $('#tlabel').textContent=(R.live?'t = ':'Hour ')+fmt(tv(R.hours[ti]),1)+(R.live?' '+tu():'')+' ('+(ti+1)+'/'+R.wins.length+')';
+  fillSelect($('#heatM'),Object.keys(HEATS).map(k=>[k,HEATS[k][0]]),S.heat);
+  fillSelect($('#tcMet'),Object.keys(TCM).map(k=>[k,TCM[k][0]]));
+  fillSelect($('#tcCmp'),cmps.map(c=>[c,c]));fillSelect($('#bhCmp'),cmps.map(c=>[c,c]));
+  fillSelect($('#drEnd'),[['mi','Motility inhibition'],['sp','Speed inhibition'],['mo','Mortality (corrected)'],['ie','Emergence inhibition']]);
+  $('#endNote').textContent='Hill fit of inhibition against concentration at '+(R.live?'t = '+fmt(tv(R.hours[ti]),1)+' '+tu():'hour '+fmt(R.hours[ti],1))+' for motility and speed. Emergence uses adult counts entered below, corrected to control emergence. Intervals are 95 percent bootstrap.';
+  if(!S.liveRun)renderEmergenceGrid();renderEndpoints();renderGroups();charts();showInspect();legendHeat();
+}
+function renderEndpoints(){
+  const ti=S.viewT,rows=allEndpoints(ti,S.liveRun?0:150),t=$('#endTbl');t.textContent='';
+  t.append(el('thead',{},el('tr',{},...['Compound','Endpoint','50% (conc.)','95% CI','90% (conc.)','95% CI','Slope','R²','Wells'].map((h,i)=>el('th',{class:i>1?'n':'',text:h})))));
+  const tb=el('tbody');
+  rows.forEach(e=>{const r=e.r,k=EPK[e.kind][1];
+    if(!r){tb.append(el('tr',{},el('td',{text:e.cmp}),el('td',{text:EPK[e.kind][0]}),el('td',{class:'n',colspan:7,text:e.kind==='ie'?'Enter emergence counts below':'Needs at least 4 wells and 3 concentrations'})));return}
+    const ci=a=>a?fmtC(a[0])+' to '+fmtC(a[1]):'-';
+    tb.append(el('tr',{},el('td',{text:e.cmp}),el('td',{text:EPK[e.kind][0]}),el('td',{class:'n',text:k+'50 '+fmtC(r.c50)+' '+e.unit+(r.f50?' *':'')}),el('td',{class:'n',text:ci(r.ci50)}),
+      el('td',{class:'n',text:k+'90 '+fmtC(r.c90)+' '+e.unit+(r.f90?' *':'')}),el('td',{class:'n',text:ci(r.ci90)}),el('td',{class:'n',text:fmt(r.fit.h)}),el('td',{class:'n',text:fmt(r.r2)}),el('td',{class:'n',text:r.n})))});
+  t.append(tb);
+  const fl=$('#flags');fl.textContent='';const q=qcFlags(ti);
+  if(rows.some(e=>e.r&&(e.r.f50||e.r.f90)))q.push('An asterisk marks a value outside the tested concentration range.');
+  q.forEach(m=>fl.append(el('div',{class:'flag',text:m})));
+}
+function renderGroups(){
+  const ti=S.viewT,gs=groupsAt(ti),t=$('#grpTbl');t.textContent='';
+  const live=S.R.live,heads=['Group','Wells','Motility','Speed (mm/s)','Mortality','Rest','Burst','Length (mm)','Pupa-like','Larvae','T50 motility ('+tu()+')'].concat(live?['Decay k (/min)','Half-time (min)']:[]);
+  t.append(el('thead',{},el('tr',{},...heads.map((h,i)=>el('th',{class:i?'n':'',text:h})))));
+  const tb=el('tbody');
+  gs.sort((a,b)=>(a.role==='treat')-(b.role==='treat')||a.compound.localeCompare(b.compound)||b.conc-a.conc).forEach(g=>{
+    const series=R_series(g,'nmi'),pi=S.R.hours.map((h,i)=>h>=0?i:-1).filter(i=>i>=0),t50=timeBelow(pi.map(i=>S.R.hours[i]),pi.map(i=>series[i]),0.5);
+    const dk=live&&g.role==='treat'?fitDecay(pi.map(i=>S.R.hours[i]*60),pi.map(i=>series[i])):null;
+    const mm=(k,d)=>{const m=gmean(g,ti,k),s=gsd(g,ti,k);return fmt(m,d)+(isFinite(s)?' ± '+fmt(s,d):'')};
+    tb.append(el('tr',{},el('td',{text:gname(g)}),el('td',{class:'n',text:g.idx.length}),
+      el('td',{class:'n',text:mm('nmi',2)}),el('td',{class:'n',text:fmt(gmean(g,ti,'spd'))}),el('td',{class:'n',text:isFinite(gmean(g,ti,'mort'))?Math.round(gmean(g,ti,'mort')*100)+'%':'-'}),el('td',{class:'n',text:fmt(gmean(g,ti,'rest'))}),el('td',{class:'n',text:fmt(gmean(g,ti,'burst'))}),
+      el('td',{class:'n',text:fmt(gmean(g,ti,'len'))}),el('td',{class:'n',text:fmt(gmean(g,ti,'pup'))}),el('td',{class:'n',text:fmt(gmean(g,ti,'count'),1)}),
+      el('td',{class:'n',text:g.role==='treat'?(t50==null?'not reached':fmt(tv(t50),1)):'-'}),...(live?[el('td',{class:'n',text:dk?fmt(dk.k,3):'-'}),el('td',{class:'n',text:dk&&dk.half?fmt(dk.half,1):'-'})]:[])))});
+  t.append(tb);
+}
+function R_series(g,k){return S.R.wins.map((w,ti)=>gmean(g,ti,k))}
+function charts(){
+  if(!S.R)return;const R=S.R,ti=S.viewT;
+  // time course
+  const cmp=$('#tcCmp').value,met=$('#tcMet').value||'nmi',gs=groupsAt(0).filter(g=>g.role==='treat'&&g.compound===cmp).sort((a,b)=>a.conc-b.conc);
+  const series=[],lg=[];
+  gs.forEach((g,i)=>{const col=seqCol(i,gs.length);series.push({color:col,pts:R.hours.map((h,t)=>[tv(h),gmean(g,t,met)]),dots:true,r:2.5});lg.push([fmtC(g.conc)+' '+g.unit,col])});
+  const ctl=pickCtl(groupsAt(0),gs[0]&&gs[0].sp);
+  if(ctl){series.push({color:cssv('--fg'),dash:[5,4],pts:R.hours.map((h,t)=>[tv(h),gmean(ctl,t,met)]),thin:true});lg.push([gname(ctl)+' (dashed)',cssv('--fg')])}
+  plot($('#chTime'),{series,xlabel:tlab(),ylabel:TCM[met][0],ymin:0,ymax:['nmi','nsp'].includes(met)?1.3:(met==='rest'||met==='pup'||met==='burst')?1:undefined});legend('#lgTime',lg);
+  // dose response
+  const kind=$('#drEnd').value||'mi',ser=[],vl=[],lg2=[];
+  compoundsList().forEach((c,i)=>{const col=PAL[i%PAL.length],p=endpointPoints(kind,c,ti);
+    ser.push({color:col,pts:p.xs.map((x,j)=>[x,p.ys[j]]),line:false,dots:true,r:3});
+    const r=p.xs.length?fitEndpoint(p.xs,p.ys,0):null;if(r){ser.push({color:col,pts:curvePts(r.fit,r.lo,r.hi),thin:true});vl.push({x:r.c50,color:col})}
+    lg2.push([c,col])});
+  plot($('#chDose'),{series:ser,xlog:true,xlabel:'Concentration',ylabel:'Inhibition',ymin:0,ymax:1.05,vlines:vl});legend('#lgDose',lg2.concat([['Dashed line: 50% point',cssv('--muted')]]));
+  // behaviour
+  const bc=$('#bhCmp').value,bg=groupsAt(ti).filter(g=>g.role==='treat'&&g.compound===bc).sort((a,b)=>a.conc-b.conc),bctl=pickCtl(groupsAt(ti),bg[0]&&bg[0].sp);
+  const list=(bctl?[bctl]:[]).concat(bg),{c,w,h}=setupCv($('#chBeh'));
+  const fg=cssv('--muted');c.font='11px '+cssv('--mono');
+  if(!list.length){c.fillStyle=fg;c.fillText('No data yet',10,24);}
+  else{const L=40,B=44,T=10,pw=w-L-8,ph=h-T-B,bw=Math.min(40,pw/list.length*0.7);
+    c.strokeStyle=cssv('--line');c.fillStyle=fg;c.textAlign='right';[0,.25,.5,.75,1].forEach(v=>{const y=T+ph*(1-v);c.beginPath();c.moveTo(L,y);c.lineTo(L+pw,y);c.stroke();c.fillText(v*100+'%',L-5,y+4)});
+    list.forEach((g,i)=>{const rest=gmean(g,ti,'rest')||0,bur=gmean(g,ti,'burst')||0,sw=Math.max(0,1-rest-bur),x=L+pw*(i+0.5)/list.length-bw/2;let y=T+ph;
+      [[rest,cssv('--ctrl')],[sw,cssv('--accent')],[bur,cssv('--warn')]].forEach(([v,col])=>{const hh=v*ph;c.fillStyle=col;c.fillRect(x,y-hh,bw,hh);y-=hh});
+      c.fillStyle=fg;c.textAlign='center';c.save();c.translate(x+bw/2,T+ph+8);c.rotate(0.6);c.textAlign='left';c.fillText(g.role==='treat'?fmtC(g.conc):'ctrl',0,4);c.restore()})}
+}
+function showInspect(){
+  if(!S.R||S.inspect<0){$('#inspTxt').textContent='Click a well on the plate.';plot($('#inspChart'),{series:[]});return}
+  const i=S.inspect,w=S.wells[i],l=w.label,m=S.R.wins[S.viewT].w[i];if(!m){$('#inspTxt').textContent=w.id+' has no data.';return}
+  $('#inspTxt').textContent=w.id+' · '+(l.role==='treat'?cKey(l)+' '+fmtC(l.conc)+' ppm':ROLES[l.role])+' · motility '+fmt(m.nmi)+' · speed '+fmt(m.spd)+' mm/s · rest '+fmt(m.rest)+' · burst '+fmt(m.burst)+' · length '+fmt(m.len)+' mm · larvae '+fmt(m.count,1)+' · moving '+m.mov+(isFinite(m.mort)?' · mortality '+Math.round(m.mort*100)+'%':'');
+  const hs=S.R.hours,mk=(k,col)=>({color:col,pts:hs.map((h,t)=>{const v=S.R.wins[t].w[i];return [tv(h),v?v[k]:NaN]}),dots:true,r:2.5});
+  plot($('#inspChart'),{series:[mk('nmi',cssv('--accent')),mk('nsp',cssv('--warn')),mk('rest',cssv('--ctrl'))],xlabel:tlab(),ymin:0,ymax:1.3});
+}
+function renderEmergenceGrid(){
+  const f=FORMATS[S.fmt],g=$('#outGrid');g.textContent='';g.style.gridTemplateColumns='28px repeat('+f.cols+',52px)';
+  g.append(el('span'));for(let c=0;c<f.cols;c++)g.append(el('span',{class:'small mono',style:'text-align:center',text:c+1}));
+  for(let r=0;r<f.rows;r++){g.append(el('span',{class:'small mono',text:String.fromCharCode(65+r)}));
+    for(let c=0;c<f.cols;c++){const w=S.wells[r*f.cols+c],on=w.label.role!=='unused'&&w.label.role!=='blank';
+      if(!on){g.append(el('span'));continue}
+      const inp=el('input',{type:'number',min:0,id:'em_'+w.id,'aria-label':'Emerged adults in '+w.id,value:S.outcome[w.id]??''});
+      inp.addEventListener('input',()=>{S.outcome[w.id]=inp.value===''?null:+inp.value;clearTimeout(renderEmergenceGrid.t);renderEmergenceGrid.t=setTimeout(()=>{renderEndpoints();charts()},350)});g.append(inp)}}
+}
+// ---------- export ----------
+function csv(rows){return rows.map(r=>r.map(v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n')}
+function wellCsv(){const R=S.R,rows=[['hour','time_min','well','role','species','compound','conc','unit','movement_index','norm_motility','larvae','moving_larvae','mortality','active_fraction','speed_mm_s','norm_speed','rest_frac','burst_frac','length_mm','pupa_like_frac','straightness','emerged']];
+  R.wins.forEach(win=>win.w.forEach((m,i)=>{if(!m)return;const w=S.wells[i],l=w.label;rows.push([+win.hour.toFixed(4),+(win.hour*60).toFixed(2),w.id,l.role,l.species,l.compound,l.conc,l.unit,r4(m.mi),r4(m.nmi),m.count,m.mov,r4(m.mort),r4(m.actFrac),r4(m.spd),r4(m.nsp),r4(m.rest),r4(m.burst),r4(m.len),r4(m.pup),r4(m.str),S.outcome[w.id]??''])}));return csv(rows)}
+const r4=v=>v==null||!isFinite(v)?'':+v.toFixed(4);
+function endCsv(){const rows=[['compound','endpoint','hour','x50','x50_lo','x50_hi','x90','x90_lo','x90_hi','hill_slope','r2','n_wells','unit']];
+  allEndpoints(S.viewT,200).forEach(e=>{const r=e.r;if(!r)return;rows.push([e.cmp,EPK[e.kind][0],e.kind==='ie'?'':S.R.hours[S.viewT],r4(r.c50),r.ci50?r4(r.ci50[0]):'',r.ci50?r4(r.ci50[1]):'',r4(r.c90),r.ci90?r4(r.ci90[0]):'',r.ci90?r4(r.ci90[1]):'',r4(r.fit.h),r4(r.r2),r.n,e.unit])});return csv(rows)}
+async function saveCsv(name,text){
+  try{if(!S.dl)S.dl=await claude.use('downloads');if(S.dl){await S.dl.save({filename:name,data:text});$('#exMsg').textContent='Saved '+name+'.';return}}catch(e){if(e&&e.code==='declined'){$('#exMsg').textContent='Save cancelled.';return}}
+  if(typeof claude==='undefined'){try{const u=URL.createObjectURL(new Blob([text],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);$('#exMsg').textContent='Downloaded '+name+'.';return}catch(e){}}
+  const a=$('#exArea');a.hidden=false;a.value=text;a.select();$('#exMsg').textContent='Saving is not available here. The CSV is in the box below: copy it into a .csv file.';
+}
+
+
+// ---------- tabs ----------
+const HINTS={cam:'',wells:'Drag to move the grid. Tap a well to edit it.',mon:'',res:'Tap a well to inspect it.'};
+function setTab(t){
+  S.tab=t;$$('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
+  ['cam','wells','mon','res'].forEach(k=>$('#p-'+k).hidden=k!==t);
+  const hasR=!!S.R;$('#viewbar').hidden=!(t==='res'&&hasR);$('#inspect').hidden=!(t==='res'&&hasR);$('#results').hidden=!(t==='res'&&hasR);$('#noRes').hidden=hasR;
+  $('#hint').textContent=HINTS[t]||'';cvs.classList.toggle('touchy',t==='wells'||S.cropMode);
+  if(t==='res'&&hasR)fillResults();
+  if(t==='wells')wellEditorSync();
+  draw();
+}
+function syncAll(){
+  $('#fmt').value=S.fmt;$('#wmm').value=S.wmm;
+  $('#camTools').hidden=S.src!=='live';$('#cropBox').hidden=!cropAvailable();$('#nextWells').disabled=!S.preview;
+  $('#monLive').hidden=S.src!=='live';$('#monClips').hidden=!(S.src==='video'||S.src==='demo');$('#monNone').hidden=!!S.src;
+  buildSliders();refreshMeta();renderWells();draw();
+}
+// ---------- wells ----------
+const SLD=[['x0','Grid x',0,1,0.001,v=>fmt(v,3)],['y0','Grid y',0,1.4,0.001,v=>fmt(v,3)],['pitch','Spacing',0.02,0.25,0.0005,v=>fmt(v,3)],['rot','Rotation',-20,20,0.1,v=>fmt(v,1)+'°'],['ratio','Well size',0.15,0.55,0.005,v=>fmt(v,2)]];
+function buildSliders(){
+  const box=$('#sliders');box.textContent='';if(!S.grid)return;
+  SLD.forEach(([k,lab,mn,mx,st,f])=>{const id='sl_'+k,inp=el('input',{type:'range',id,min:mn,max:mx,step:st,'aria-label':lab}),out=el('output',{id:id+'_o'});
+    inp.addEventListener('input',()=>{S.grid[k]=+inp.value;out.textContent=f(+inp.value);draw()});
+    box.append(el('div',{class:'sl'},el('label',{for:id,text:lab}),inp,out))});
+  syncSliders();
+}
+function syncSliders(){if(!S.grid)return;SLD.forEach(([k,,,,,f])=>{const i=$('#sl_'+k);if(!i)return;i.value=S.grid[k];$('#sl_'+k+'_o').textContent=f(S.grid[k])})}
+const CMP_OPTS=()=>[['role:unused','Unused'],['role:untreated','Untreated control'],['role:vehicle','Vehicle control'],['role:blank','Blank (no larvae)']].concat(S.lists.compounds.map(c=>['cmp:'+c,c]));
+const spOpts=()=>[['','None']].concat(S.lists.species.map(s=>[s,s]));
+function concOpts(cur){const a=[...S.lists.concs];if(cur>0&&!a.some(c=>Math.abs(c-cur)<1e-12))a.push(cur);a.sort((x,y)=>x-y);return [['0','None']].concat(a.map(c=>[String(c),fmtC(c)]))}
+function fillOpts(sel,opts,val){sel.textContent='';opts.forEach(o=>sel.append(el('option',{value:o[0],text:o[1]})));sel.value=val;if(sel.value!==val&&val){sel.append(el('option',{value:val,text:val.replace(/^(cmp|role):/,'')}));sel.value=val}}
+const cmpVal=l=>l.role==='treat'?'cmp:'+l.compound:'role:'+l.role;
+function wellEditorSync(){
+  const w=S.wells[S.sel];if(!w)return;const l=w.label;
+  $('#edTitle').textContent='Well '+w.id;
+  fillOpts($('#ed_sp'),spOpts(),l.species||'');fillOpts($('#ed_cmp'),CMP_OPTS(),cmpVal(l));fillOpts($('#ed_conc'),concOpts(l.conc),String(l.conc||0));
+  $('#ed_conc').disabled=l.role!=='treat';$('#ed_sp').disabled=l.role==='blank';
+  $$('#wmap button').forEach((b,i)=>b.classList.toggle('sel',i===S.sel));
+}
+function targets(){const m=$('#ed_apply').value,w=S.wells[S.sel];return S.wells.filter(x=>m==='all'||(m==='row'&&x.r===w.r)||(m==='col'&&x.c===w.c)||x===w)}
+function setField(ws,f,val){
+  ws.forEach(w=>{const l=w.label;
+    if(f==='sp')l.species=l.role==='blank'?'':val;
+    else if(f==='cmp'){if(val.startsWith('role:')){l.role=val.slice(5);l.compound='';l.conc=0;if(l.role==='blank')l.species=''}else{l.role='treat';l.compound=val.slice(4)}}
+    else if(f==='conc'){if(l.role==='treat')l.conc=+val||0}
+    l.unit='ppm'});
+  refreshMeta();renderWells();saveSoon();
+}
+function shortC(c){if(!(c>0))return '';if(c>=10)return String(Math.round(c));if(c>=1)return String(+c.toFixed(1));if(c>=0.1)return String(+c.toFixed(2)).slice(1);return c.toExponential(0).replace('e-','e')}
+function wellShort(l){return l.role==='treat'?shortC(l.conc):l.role==='vehicle'?'V':l.role==='untreated'?'U':l.role==='blank'?'B':''}
+function renderWells(){
+  const f=FORMATS[S.fmt],map=$('#wmap');map.style.gridTemplateColumns='repeat('+f.cols+',minmax(0,1fr))';map.textContent='';
+  S.wells.forEach((w,i)=>{const l=w.label,b=el('button',{type:'button','aria-label':'Well '+w.id,title:w.id+' '+(l.role==='treat'?l.compound+' '+fmtC(l.conc)+' ppm':ROLES[l.role])},wellShort(l));
+    b.style.borderColor=RC[l.role]();if(l.role!=='unused')b.style.background='color-mix(in srgb,'+RC[l.role]()+' 22%,transparent)';
+    b.addEventListener('click',()=>{S.sel=i;wellEditorSync();draw()});map.append(b)});
+  const lg=$('#wlegend');lg.textContent='';['treat','vehicle','untreated','blank','unused'].forEach(r=>lg.append(el('span',{},el('i',{style:'background:'+RC[r]()}),r==='treat'?'Compound (ppm)':ROLES[r])));
+  const m=new Map();S.wells.forEach(w=>{const l=w.label;if(l.role==='unused')return;const k=l.role==='treat'?cKey(l):ROLES[l.role];m.set(k,(m.get(k)||0)+1)});
+  const g=$('#groups');g.textContent='';if(!m.size)g.append(el('span',{class:'small',text:'No wells labelled yet.'}));m.forEach((n,k)=>g.append(el('span',{class:'chip'},k,el('b',{text:n}))));
+  wellEditorSync();if($('#listView').open)buildList();draw();
+}
+function buildList(){
+  const t=$('#wlist');t.textContent='';t.append(el('thead',{},el('tr',{},el('th',{text:'Well'}),el('th',{text:'Species'}),el('th',{text:'Compound'}),el('th',{text:'ppm'}))));
+  const tb=el('tbody');
+  S.wells.forEach((w,i)=>{const l=w.label,mk=(f,opts,val,dis)=>{const s=el('select',{'aria-label':w.id+' '+f});fillOpts(s,opts,val);s.disabled=!!dis;
+      s.addEventListener('change',()=>{setField([w],f,s.value)});return el('td',{},s)};
+    tb.append(el('tr',{},el('td',{class:'mono',text:w.id}),mk('sp',spOpts(),l.species||'',l.role==='blank'),mk('cmp',CMP_OPTS(),cmpVal(l)),mk('conc',concOpts(l.conc),String(l.conc||0),l.role!=='treat')))});
+  t.append(tb);
+}
+function readList(id,num){return $('#'+id).value.split(',').map(s=>s.trim()).filter(Boolean).map(s=>num?+s:s).filter(v=>num?v>0:true).filter((v,i,a)=>a.indexOf(v)===i)}
+function listsToInputs(){$('#lst_sp').value=S.lists.species.join(', ');$('#lst_cmp').value=S.lists.compounds.join(', ');$('#lst_conc').value=S.lists.concs.join(', ')}
+// ---------- results view helpers ----------
+function legendHeat(){const h=HEATS[S.heat]||HEATS.nmi,e=$('#heatLeg');e.textContent='';[0,.25,.5,.75,1].forEach(t=>{const v=h[1]+(h[2]-h[1])*t;e.append(el('span',{},el('i',{style:'background:'+heatColor(v,h[1],h[2])}),fmt(v,2)))})}
+// ---------- wiring ----------
+$$('.tabs button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+$('#btnLive').addEventListener('click',async()=>{await startCamera();if(S.src==='live')setTab('cam')});
+$('#btnCap').addEventListener('click',()=>$('#capIn').click());
+$('#btnFiles').addEventListener('click',()=>$('#fileIn').click());
+$('#fileIn').addEventListener('change',e=>{addFiles([...e.target.files]);e.target.value=''});
+$('#capIn').addEventListener('change',e=>{addFiles([...e.target.files]);e.target.value=''});
+$('#btnDemo').addEventListener('click',setupDemo);
+$('#btnFlash').addEventListener('click',async()=>{const ok=await setTorch(!S.torch);if(!ok)camMsg('The flash could not be switched on. It works on Android Chrome with a rear camera.')});
+$('#btnFocus').addEventListener('click',async()=>{S.sharpMax=0;$('#focusTxt').textContent='Focusing...';const m=await autoFocus();await sleep(400);updateFocusMeter();camMsg('Focus: '+m+'.')});
+$('#btnCrop').addEventListener('click',()=>{enterCrop();setTab('cam')});
+$('#btnCropApply').addEventListener('click',applyCrop);$('#btnCropCancel').addEventListener('click',cancelCrop);$('#btnCropReset').addEventListener('click',resetCrop);
+$('#fmt').addEventListener('change',()=>{S.fmt=$('#fmt').value;S.wmm=FORMATS[S.fmt].mm;buildWells();defaultGrid();syncAll();saveSoon()});
+$('#wmm').addEventListener('input',()=>{const v=+$('#wmm').value;if(v>0)S.wmm=v});
+$('#nextWells').addEventListener('click',()=>setTab('wells'));$('#nextMon').addEventListener('click',()=>setTab('mon'));
+$('#ed_sp').addEventListener('change',()=>setField(targets(),'sp',$('#ed_sp').value));
+$('#ed_cmp').addEventListener('change',()=>setField(targets(),'cmp',$('#ed_cmp').value));
+$('#ed_conc').addEventListener('change',()=>setField(targets(),'conc',$('#ed_conc').value));
+$('#edPrev').addEventListener('click',()=>{S.sel=(S.sel+S.wells.length-1)%S.wells.length;wellEditorSync();draw()});
+$('#edNext').addEventListener('click',()=>{S.sel=(S.sel+1)%S.wells.length;wellEditorSync();draw()});
+$('#listView').addEventListener('toggle',()=>{if($('#listView').open)buildList()});
+$('#btnLists').addEventListener('click',()=>{const sp=readList('lst_sp'),cm=readList('lst_cmp'),cc=readList('lst_conc',true).sort((a,b)=>a-b);
+  S.lists={species:sp,compounds:cm,concs:cc.length?cc:S.lists.concs};listsToInputs();renderWells();saveSoon()});
+$('#btnClear').addEventListener('click',()=>{S.wells.forEach(w=>w.label=blankLabel());refreshMeta();renderWells();saveSoon()});
+$('#btnStartMon').addEventListener('click',()=>startMonitor(false));$('#btnNow').addEventListener('click',()=>startMonitor(true));
+$('#btnStopMon').addEventListener('click',()=>{S.abort=true;monMsg('Stopping...')});
+$('#btnMark').addEventListener('click',markCompound);
+$('#btnLastClip').addEventListener('click',()=>{if(S.lastClip)downloadBlob(S.lastClip.blob,S.lastClip.name)});
+$('#btnRun').addEventListener('click',runClips);$('#btnStop').addEventListener('click',()=>{S.abort=true});
+[1,2,5,10,15,30,60,120,240].forEach(n=>$('#intChips').append(el('button',{type:'button',class:'chip',text:n>=60?n/60+' h':n+' min',onclick:()=>{$('#m_int').value=n;chipSync();saveSoon()}})));
+function chipSync(){const v=+$('#m_int').value;$$('#intChips .chip').forEach((c,i)=>c.classList.toggle('on',[1,2,5,10,15,30,60,120,240][i]===v))}
+$('#m_int').addEventListener('input',()=>{chipSync();saveSoon()});['m_len','m_n','m_k'].forEach(i=>$('#'+i).addEventListener('input',saveSoon));
+$('#tslider').addEventListener('input',()=>{S.viewT=+$('#tslider').value;S.follow=S.viewT===S.R.wins.length-1;fillResults();draw()});
+$('#play').addEventListener('click',()=>{
+  if(S.timer){clearInterval(S.timer);S.timer=null;$('#play').textContent='Play';return}
+  $('#play').textContent='Pause';S.timer=setInterval(()=>{S.viewT=(S.viewT+1)%S.R.wins.length;$('#tslider').value=S.viewT;fillResults();draw()},900)});
+$('#heatM').addEventListener('change',()=>{S.heat=$('#heatM').value;legendHeat();draw()});
+$('#trk').addEventListener('change',draw);
+['#tcCmp','#tcMet','#drEnd','#bhCmp'].forEach(s=>$(s).addEventListener('change',charts));
+$('#seeded').addEventListener('input',()=>{if(S.R){normalise();renderEndpoints();renderGroups();charts();showInspect()}});
+$('#exWell').addEventListener('click',()=>S.R&&saveCsv('larval-well-data.csv',wellCsv()));
+$('#exEnd').addEventListener('click',()=>S.R&&saveCsv('larval-endpoints.csv',endCsv()));
+$('#exCopy').addEventListener('click',async()=>{if(!S.R)return;const t=wellCsv();try{await navigator.clipboard.writeText(t);$('#exMsg').textContent='Well data copied.'}catch(e){const a=$('#exArea');a.hidden=false;a.value=t;a.select();$('#exMsg').textContent='Copy blocked here. The CSV is in the box below.'}});
+const redraw=()=>{draw();if(S.R&&S.tab==='res')charts()};
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redraw)}catch(e){}
+new MutationObserver(redraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+addEventListener('resize',()=>{clearTimeout(redraw.t);redraw.t=setTimeout(redraw,150)});
+// ---------- start ----------
+loadSetup();if(!S.wells.length)buildWells();defaultGrid();listsToInputs();chipSync();syncAll();setTab('cam');
+
+</script>
+</body>
+</html>
